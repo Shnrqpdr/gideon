@@ -153,9 +153,16 @@ Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs 
 
 ## Roadmap
 
-- **Write and adapt:** create and update notes that follow the schema, without overwriting edits made in Obsidian meanwhile; propose fixes for lint findings; start a new vault from scratch.
-- **Ingest agent sessions:** turn Claude Code memories and session transcripts into notes.
-- **Install in one click:** PyPI package, Claude Desktop bundle, and an HTTP transport for remote clients.
+The road to 1.0 is tracked in the [v1.0.0 release milestone](https://github.com/Shnrqpdr/gideon/milestone/1). Each issue names the release it targets:
+
+| Release | Focus |
+|---|---|
+| v0.2.0 | **Write notes:** create and update notes that follow the schema, without overwriting edits made in Obsidian meanwhile. |
+| v0.3.0 | **Adapt vaults:** fix what lint finds, rename notes without breaking links, start a new vault from a template. |
+| v0.4.0 | **Ingest agent sessions:** turn Claude Code memories and session transcripts into notes. |
+| v0.5.0 | **One-click install:** PyPI, a Claude Desktop bundle, and automatic client setup. |
+| v0.6.0 | **Remote access:** serve the vault over HTTP with authentication. |
+| v1.0.0 | **Stable:** frozen schema format and tool contracts, agent evals, large vaults, docs for non-developers. |
 
 ## Documentation
 
