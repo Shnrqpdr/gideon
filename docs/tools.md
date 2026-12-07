@@ -43,3 +43,11 @@ Saved the caching idea from today's chat.
 ```
 
 The log is only appended to, never rewritten, so you can read it to see what agents changed and when. Gideon locks the file while it appends, so two servers writing to the same vault never mix their entries. Delete or trim it whenever you like.
+
+## Prompts
+
+Prompts are ready-made instructions that MCP clients offer as commands: in Claude Code, type `/` and pick `mcp__gideon__file_this`; in Claude Desktop, pick it from the attachment (+) menu.
+
+| Prompt | Use it to | Arguments |
+|---|---|---|
+| `file_this` | Save something into your notes. The agent reads the schema, looks for a note on the subject, and updates it, or creates a note in the folder whose rule fits, linking related notes. When more than one folder could fit, it asks you instead of guessing. | optional `subject`: the text to file; when empty, the agent files what you just discussed |
