@@ -1,0 +1,29 @@
+# AGENTS.md
+
+Guidance for anyone, human or agent, changing Gideon.
+
+## Commands
+
+```bash
+uv sync                                        # install runtime and dev dependencies
+uv run gideon --version                        # run the CLI from source
+uv run ruff check && uv run ruff format --check
+uv run pytest
+```
+
+## Workflow
+
+- Trunk-based: `main` is always releasable. Work on a short-lived branch, open a small pull request that a human can review in one sitting, and squash-merge it once CI passes.
+- One logical change per pull request. Tests and docs ship with the code they cover.
+- Decisions that shape the project go in `docs/adr/`. Read [ADR 0001](docs/adr/0001-architecture.md) before changing the architecture.
+
+## Conventions
+
+- Code style, docstrings, and tests follow the forge standards `python-style`, `python-docstrings`, and `python-testing`.
+- Code, tool descriptions, and docs are in English.
+- The markdown files are the source of truth. Never add a feature that makes Gideon the only copy of user data.
+- Gideon makes no network calls and calls no LLM.
+
+## Privacy
+
+This repository is public. Tests use small synthetic vaults built in `tmp_path`. Never commit content from a real vault, real session transcripts, or local paths. The `.forge/` folder is gitignored because plans and research there can quote a real vault.
