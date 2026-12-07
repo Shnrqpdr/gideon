@@ -69,8 +69,10 @@ def test_date_folder_names_the_file_by_date(vault):
         (".gideon", IDEA, "", "hidden"),
         ("private", IDEA, "", "ignored"),
         ("Private", IDEA, "", "ignored"),
-        ("private.", IDEA, "", "ignored"),
-        ("ideas/private ", IDEA, "", "ignored"),
+        ("private.", IDEA, "", "hidden"),
+        ("ideas/private ", IDEA, "", "hidden"),
+        ("private:x", IDEA, "", "hidden"),
+        ("PRIVAT~1", IDEA, "", "hidden"),
     ],
 )
 def test_schema_violations_are_refused_without_writing(vault, folder, frontmatter, body, message):

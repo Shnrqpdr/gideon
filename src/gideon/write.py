@@ -15,6 +15,7 @@ from gideon.vault import LinkResolver, in_folders, list_files, parse_note
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 _HAS_H1 = re.compile(r"^# ", re.M)
+_UNSAFE_PART = re.compile(r'[<>:"|?*\x00-\x1f]|~\d|[. ]$')
 
 
 class WriteError(Exception):
@@ -138,17 +139,27 @@ def _check(rel: str, data: bytes, schema: Schema, files: list[str]) -> None:
 def _safe_folder(root: Path, schema: Schema, folder: str) -> str:
     rel = posixpath.normpath(folder.strip().replace("\\", "/").strip("/") or ".")
     rel = "" if rel == "." else rel
-    parts = [p for p in rel.split("/") if p]
-    # Windows drops trailing dots and spaces, and Windows and macOS ignore case, so
-    # `Private.` can reach the ignored folder `private`.
-    hidden = any(p.startswith(".") or p.endswith((".", " ")) for p in parts)
-    ignored = [entry.casefold() for entry in schema.ignore]
-    if hidden or in_folders(posixpath.join(rel.casefold(), "x.md"), ignored):
-        raise WriteError(f"cannot write to '{folder}': it is outside the vault, hidden, or ignored")
-    # A symlinked folder could point outside the vault.
-    if not (root / rel).resolve().is_relative_to(root.resolve()):
+    # Windows drops trailing dots and spaces and reads `:` as a stream and `~1` as a short
+    # name, so such spellings could reach a hidden or ignored folder.
+    if any(p.startswith(".") or _UNSAFE_PART.search(p) for p in rel.split("/") if p):
+        raise WriteError(f"cannot write to '{folder}': it is outside the vault or hidden")
+    vault = root.resolve()
+    # resolve() follows symlinks and, on Windows and macOS, gives existing folders their
+    # on-disk spelling, so the checks below see the folder the OS would write to.
+    real = (root / rel).resolve()
+    if not real.is_relative_to(vault):
         raise WriteError(f"cannot write to '{folder}': it leads outside the vault")
+    canonical = _fold(real.relative_to(vault).as_posix())
+    if any(p.startswith(".") for p in canonical.split("/")) or in_folders(
+        posixpath.join(canonical, "x.md"), [_fold(entry) for entry in schema.ignore]
+    ):
+        raise WriteError(f"cannot write to '{folder}': it is hidden or ignored by the schema")
     return rel
+
+
+def _fold(path: str) -> str:
+    """Spell a path the way case-insensitive file systems compare it."""
+    return unicodedata.normalize("NFC", path).casefold()
 
 
 def _slugify(title: str) -> str:
