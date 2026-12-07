@@ -138,8 +138,12 @@ def _check(rel: str, data: bytes, schema: Schema, files: list[str]) -> None:
 def _safe_folder(root: Path, schema: Schema, folder: str) -> str:
     rel = posixpath.normpath(folder.strip().replace("\\", "/").strip("/") or ".")
     rel = "" if rel == "." else rel
-    hidden = any(p == ".." or p.startswith(".") for p in rel.split("/") if p)
-    if hidden or in_folders(posixpath.join(rel, "x.md"), schema.ignore):
+    parts = [p for p in rel.split("/") if p]
+    # Windows drops trailing dots and spaces, and Windows and macOS ignore case, so
+    # `Private.` can reach the ignored folder `private`.
+    hidden = any(p.startswith(".") or p.endswith((".", " ")) for p in parts)
+    ignored = [entry.casefold() for entry in schema.ignore]
+    if hidden or in_folders(posixpath.join(rel.casefold(), "x.md"), ignored):
         raise WriteError(f"cannot write to '{folder}': it is outside the vault, hidden, or ignored")
     # A symlinked folder could point outside the vault.
     if not (root / rel).resolve().is_relative_to(root.resolve()):
