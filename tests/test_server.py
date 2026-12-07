@@ -1,0 +1,119 @@
+import sys
+
+import pytest
+from mcp import Client, ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
+
+from gideon import server
+from gideon.server import create_server
+
+pytestmark = pytest.mark.anyio
+
+NOTE = "---\ntitle: {title}\ntype: idea\nstatus: seed\ntags: [infra]\n---\n{body}\n"
+VAULT = {
+    ".gideon/schema.yaml": "version: 1\nfolders:\n  ideas: {type: idea, naming: slug}\n",
+    "ideas/cache-layer.md": NOTE.format(title="Cache layer", body="Use Redis. See [[queue]]."),
+    "ideas/queue.md": NOTE.format(title="Queue", body="Kafka or SQS."),
+    "loose/Bad Name.md": "outside every folder rule\n",
+}
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+def vault(make_vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(server, "SYNC_INTERVAL_SECONDS", 0)
+    return make_vault(VAULT)
+
+
+@pytest.fixture
+async def client(vault):
+    async with Client(create_server(vault)) as connected:
+        yield connected
+
+
+async def test_every_tool_is_read_only(client):
+    """Clients may auto-approve read-only tools, so none of them may write."""
+    tools = (await client.list_tools()).tools
+    assert {t.name for t in tools} == {
+        "vault_overview",
+        "search_notes",
+        "list_notes",
+        "read_note",
+        "lint_vault",
+    }
+    assert all(t.annotations.read_only_hint for t in tools)
+
+
+async def test_search_then_read_with_backlinks(client):
+    """The core agent loop: find a note, open it, follow who links to it."""
+    hits = (await client.call_tool("search_notes", {"query": "kafka"})).structured_content
+    assert [h["path"] for h in hits["result"]] == ["ideas/queue.md"]
+    note = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
+    assert note["title"] == "Queue"
+    assert note["frontmatter"]["status"] == "seed"
+    assert note["backlinks"] == ["ideas/cache-layer.md"]
+    assert len(note["version"]) == 64
+
+
+async def test_read_note_resolves_outgoing_links(client):
+    """Agents follow links without guessing paths."""
+    note = (
+        await client.call_tool("read_note", {"path": "ideas/cache-layer.md"})
+    ).structured_content
+    assert note["links"] == [{"target": "queue", "resolved": "ideas/queue.md"}]
+
+
+@pytest.mark.parametrize(
+    "path", ["../outside.md", "/etc/passwd", ".gideon/schema.yaml", "ideas/../../outside", "nope"]
+)
+async def test_read_note_refuses_paths_outside_the_vault(client, vault, path):
+    """An agent must not be able to read files outside the vault or Gideon's own config."""
+    (vault.parent / "outside.md").write_text("secret")
+    result = await client.call_tool("read_note", {"path": path})
+    assert result.is_error
+    assert "secret" not in str(result.content)
+
+
+async def test_new_notes_are_found_without_restart(client, vault):
+    """Users keep writing in Obsidian while the server runs."""
+    (vault / "ideas/fresh-note.md").write_text(NOTE.format(title="Fresh", body="zeppelin"))
+    hits = (await client.call_tool("search_notes", {"query": "zeppelin"})).structured_content
+    assert [h["path"] for h in hits["result"]] == ["ideas/fresh-note.md"]
+
+
+async def test_overview_and_lint(client):
+    """The overview maps the vault; lint reports schema problems with counts."""
+    overview = (await client.call_tool("vault_overview", {})).structured_content
+    assert overview["notes"] == 3
+    assert overview["folders"] == {"ideas": 2, "loose": 1}
+    assert "ideas" in overview["schema"]
+    report = (await client.call_tool("lint_vault", {})).structured_content
+    assert report["by_rule"]["unknown-folder"] == 1
+    assert report["findings"][0]["severity"] == "error"
+
+
+async def test_lint_without_schema_explains_next_step(make_vault, tmp_path, monkeypatch):
+    """Without a schema the agent must learn how the user can create one."""
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    async with Client(create_server(make_vault({"a.md": "x"}))) as client:
+        result = await client.call_tool("lint_vault", {})
+    assert result.is_error
+    assert "gideon schema infer" in result.content[0].text
+
+
+async def test_serve_over_stdio(vault, tmp_path):
+    """`gideon serve` must speak clean MCP on stdout, as real clients launch it."""
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "gideon", "serve", "--vault", str(vault)],
+        env={"GIDEON_CACHE_DIR": str(tmp_path / "stdio-cache")},
+    )
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        result = await session.call_tool("search_notes", {"query": "redis"})
+    assert [h["path"] for h in result.structured_content["result"]] == ["ideas/cache-layer.md"]

@@ -39,6 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_vault_argument(lint)
     lint.add_argument("--format", choices=["text", "json"], default="text", help="output format")
     lint.set_defaults(handler=_lint)
+
+    serve = commands.add_parser("serve", help="run the MCP server over stdio")
+    _add_vault_argument(serve)
+    serve.set_defaults(handler=_serve)
     return parser
 
 
@@ -108,3 +112,10 @@ def _lint(args: argparse.Namespace) -> int:
         errors = sum(f.severity == "error" for f in findings)
         sys.stdout.write(f"{errors} errors, {len(findings) - errors} warnings\n")
     return 1 if any(f.severity == "error" for f in findings) else 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from gideon.server import create_server  # the MCP SDK is only needed to serve
+
+    create_server(args.vault).run()
+    return 0
