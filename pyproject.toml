@@ -5,8 +5,10 @@ description = "Local MCP server that keeps a markdown knowledge base consistent 
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
-dependencies = []
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6.0.4",
+]
 
 [project.scripts]
 gideon = "gideon.cli:main"
@@ -23,7 +25,7 @@ dev = ["pytest", "ruff"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "D"]
