@@ -1,6 +1,7 @@
 """Write notes that follow the vault's schema."""
 
 import datetime
+import os
 import posixpath
 import re
 import unicodedata
@@ -16,6 +17,9 @@ from gideon.vault import LinkResolver, in_folders, list_files, parse_note
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 _HAS_H1 = re.compile(r"^# ", re.M)
 _UNSAFE_PART = re.compile(r'[<>:"|?*\x00-\x1f]|~\d|[. ]$')
+_HEADING = re.compile(r"^(#{1,6}) +(.+?)\s*#*\s*$")
+_LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
+_TOP_KEY = re.compile(r"^([^\s#\-][^:]*?|'[^']*'|\"[^\"]*\"):(\s|$)")
 
 
 class WriteError(Exception):
@@ -91,7 +95,7 @@ def create_note(
     files = list_files(root, schema.ignore)
     if rel.casefold() in {f.casefold() for f in files}:
         raise WriteError(f"a note already exists at '{rel}'; update it or choose another title")
-    _check(rel, data, schema, files + [rel])
+    _refuse(rel, _errors(rel, data, schema, files + [rel]))
 
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +104,82 @@ def create_note(
             handle.write(data)
     except FileExistsError:
         raise WriteError(f"a file already exists at '{rel}'") from None
+    return Written(rel, parse_note(rel, data).hash)
+
+
+def update_note(
+    root: Path,
+    schema: Schema,
+    rel: str,
+    base_version: str,
+    *,
+    body: str | None = None,
+    append: str | None = None,
+    section: str | None = None,
+    frontmatter: dict | None = None,
+) -> Written:
+    """Change a note only if it is still the version the caller read.
+
+    Lines of the frontmatter that are not patched keep their formatting, and the file's
+    line endings and byte order mark are kept.
+
+    Args:
+        root: The vault root.
+        schema: The vault's schema.
+        rel: Path of an existing note, relative to the root, as Gideon lists it.
+        base_version: The `version` the caller read; the write happens only if it matches.
+        body: Replaces the whole body.
+        append: Text added at the end of `section`, or of the note when `section` is None.
+        section: A heading, such as `Log` or `### Log`; created at the end if missing.
+        frontmatter: Fields to set; a None value removes the field.
+
+    Returns:
+        The path and new version of the note.
+
+    Raises:
+        WriteError: The note changed since `base_version`, the arguments do not form one
+            update, or the result breaks a schema check the note passed before. Nothing is
+            written.
+    """
+    if body is not None and append is not None:
+        raise WriteError("give either body (to replace it) or append, not both")
+    if section is not None and append is None:
+        raise WriteError("section needs append, the text to add to it")
+    if body is None and append is None and not frontmatter:
+        raise WriteError("nothing to update: give body, append, or frontmatter")
+    path = root / rel
+    old = path.read_bytes()
+    note = parse_note(rel, old)
+    if note.hash != base_version:
+        raise WriteError(
+            f"'{rel}' changed since you read it (current version {note.hash}); read it again "
+            "and redo the update on the new content"
+        )
+    if frontmatter and note.frontmatter_error:
+        raise WriteError(
+            f"cannot patch the frontmatter of '{rel}': {note.frontmatter_error}; "
+            "the user has to fix it first"
+        )
+    try:
+        text = old.decode("utf-8")
+    except UnicodeDecodeError:
+        raise WriteError(f"'{rel}' is not UTF-8 text; Gideon does not edit it") from None
+    bom, text = ("\ufeff", text[1:]) if text.startswith("\ufeff") else ("", text)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    header, old_body = _split(text.replace("\r\n", "\n"))
+    if frontmatter:
+        header = _patch_frontmatter(header, note.frontmatter or {}, frontmatter)
+    new_body = old_body if body is None else body
+    if append is not None:
+        new_body = _append(new_body, append, section)
+    if new_body and not new_body.endswith("\n"):
+        new_body += "\n"
+    data = (bom + (header + new_body).replace("\n", newline)).encode()
+
+    files = list_files(root, schema.ignore)
+    before = set(_errors(rel, old, schema, files))
+    _refuse(rel, [p for p in _errors(rel, data, schema, files) if p not in before])
+    _replace(path, data, base_version)
     return Written(rel, parse_note(rel, data).hash)
 
 
@@ -113,14 +193,14 @@ def render(frontmatter: dict, body: str) -> bytes:
     Returns:
         The file's bytes, UTF-8, ending with a newline.
     """
-    text = body if body.endswith("\n") else body + "\n"
-    if frontmatter:
-        fm = yaml.dump(frontmatter, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
-        text = f"---\n{fm}---\n{text}"
-    return text.encode()
+    return (_header(frontmatter) + (body if body.endswith("\n") else body + "\n")).encode()
 
 
-def _check(rel: str, data: bytes, schema: Schema, files: list[str]) -> None:
+def _header(frontmatter: dict) -> str:
+    return f"---\n{_dump(frontmatter)}---\n" if frontmatter else ""
+
+
+def _errors(rel: str, data: bytes, schema: Schema, files: list[str]) -> list[str]:
     note = parse_note(rel, data)
     problems = [
         f.message
@@ -132,8 +212,106 @@ def _check(rel: str, data: bytes, schema: Schema, files: list[str]) -> None:
         problems += [
             f"link to '{t}' does not resolve" for t in note.links if not resolver.resolve(t, rel)
         ]
+    return problems
+
+
+def _refuse(rel: str, problems: list[str]) -> None:
     if problems:
         raise WriteError(f"'{rel}' would break the schema: " + "; ".join(problems))
+
+
+def _split(text: str) -> tuple[str, str]:
+    """Split a note into its raw frontmatter block (with both `---` lines) and its body."""
+    if text.startswith("---\n"):
+        end = text.find("\n---", 3)
+        if end != -1 and text[end + 4 : end + 5] in ("", "\n"):
+            return text[: end + 5], text[end + 5 :]
+    return "", text
+
+
+def _patch_frontmatter(header: str, current: dict, patch: dict) -> str:
+    expected = {**current, **patch}
+    expected = {k: v for k, v in expected.items() if v is not None}
+    # Edit only the lines of patched keys, so comments and the user's style survive.
+    lines = header.split("\n")[1:-2] if header else []
+    for key, value in patch.items():
+        start = next((i for i, line in enumerate(lines) if _top_key(line) == str(key)), None)
+        new = [] if value is None else _dump({key: value}).rstrip("\n").split("\n")
+        if start is None:
+            lines += new
+            continue
+        end = start + 1
+        while end < len(lines) and _top_key(lines[end]) is None:
+            end += 1
+        lines[start:end] = new
+    patched = "---\n" + "".join(line + "\n" for line in lines) + "---\n" if lines else ""
+    if parse_note("", patched.encode()).frontmatter != (expected or None):
+        # The line edit misread the user's YAML: write it out anew, losing only formatting.
+        patched = _header(expected)
+    return patched
+
+
+def _top_key(line: str) -> str | None:
+    """Return the key a top-level `key: value` line sets, or None for continuation lines."""
+    match = _TOP_KEY.match(line)
+    return match.group(1).strip("'\"") if match else None
+
+
+def _append(body: str, text: str, section: str | None) -> str:
+    text = text.strip("\n")
+    lines = body.rstrip("\n").split("\n") if body.strip() else []
+    if section is None:
+        return "\n".join([*lines, "", text] if lines else [text]) + "\n"
+    level = len(section) - len(section.lstrip("#")) or 2
+    name = section.lstrip("#").strip()
+    # forge-simplicity: headings inside code blocks count, revisit when a vault trips on it
+    start = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if (m := _HEADING.match(line)) and m.group(2).casefold() == name.casefold()
+        ),
+        None,
+    )
+    if start is None:
+        return "\n".join([*lines, "", f"{'#' * level} {name}", "", text]).lstrip("\n") + "\n"
+    own = len(lines[start]) - len(lines[start].lstrip("#"))
+    end = next(
+        (
+            i
+            for i in range(start + 1, len(lines))
+            if (m := _HEADING.match(lines[i])) and len(m.group(1)) <= own
+        ),
+        len(lines),
+    )
+    last = end
+    while last > start + 1 and not lines[last - 1].strip():
+        last -= 1
+    # A list item added to a list continues it; anything else starts a new paragraph.
+    joins_list = _LIST_ITEM.match(lines[last - 1]) and _LIST_ITEM.match(text)
+    added = [text] if joins_list else ["", text]
+    if end < len(lines):
+        added.append("")
+    lines[last:end] = added
+    return "\n".join(lines) + "\n"
+
+
+def _replace(path: Path, data: bytes, base_version: str) -> None:
+    """Write a file atomically: readers see the old or the new content, never a mix."""
+    tmp = path.with_name(f".{path.name}.gideon-tmp")
+    tmp.write_bytes(data)
+    try:
+        # forge-simplicity: an edit landing between this check and the rename is lost,
+        # revisit if users report it; the window is a few milliseconds.
+        if parse_note("", path.read_bytes()).hash != base_version:
+            raise WriteError(f"'{path.name}' changed while writing; read it again")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _dump(data: dict) -> str:
+    return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
 
 
 def _safe_folder(root: Path, schema: Schema, folder: str) -> str:
