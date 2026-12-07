@@ -88,7 +88,9 @@ class VaultIndex:
         key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
         path = cache_dir() / f"{key}.sqlite"
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            # The index holds the full text of every note: keep it private to this user.
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            path.parent.chmod(0o700)
             self._db = sqlite3.connect(path, timeout=10, check_same_thread=False)
             # WAL lets several MCP sessions read while one of them syncs.
             self._db.execute("PRAGMA journal_mode=WAL")

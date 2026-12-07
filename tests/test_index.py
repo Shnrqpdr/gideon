@@ -116,3 +116,10 @@ def test_index_lives_outside_the_vault(index_for, tmp_path):
         "old.md",
     ]
     assert list((tmp_path / "cache").glob("*.sqlite"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_cache_folder_is_private(index_for, tmp_path):
+    """The index holds every note's text; other users of the machine must not read it."""
+    index_for(SAMPLE)
+    assert (tmp_path / "cache").stat().st_mode & 0o077 == 0
