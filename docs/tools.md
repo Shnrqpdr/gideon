@@ -4,13 +4,13 @@
 
 | Tool | Use it to | Arguments | Returns |
 |---|---|---|---|
-| `vault_overview` | Learn how the vault is organized, before anything else. | none | Note counts per top-level folder, type, and status; the 30 most used tags; the schema as YAML, or the reason it could not be read. |
+| `vault_overview` | Learn how the vault is organized, before anything else. | none | Note counts per top-level folder, type, and status; the 30 most used tags; the schema as YAML, or the reason it could not be read; the last 10 entries of the [write log](#the-write-log). |
 | `search_notes` | Find notes by words. Matching ignores case and accents, and every word must appear in the title, tags, or text. | `query`; optional `type`, `status`, `tag`, `folder`, `limit` (1–50, default 10) | Best matches first, each with path, title, type, status, tags, and a snippet with the matched words in `**bold**`. |
 | `list_notes` | Browse by folder or frontmatter. | optional `type`, `status`, `tag`, `folder`, `limit` (1–500, default 100) | Notes sorted by path, with title, type, status, and tags. |
 | `read_note` | Open one note. | `path` from the vault root, with or without `.md` | Frontmatter, body, outgoing links with the file each one resolves to, backlinks, and `version` (a hash of the exact content). |
 | `lint_vault` | Check notes against the schema. | optional `folder` | Error and warning counts, counts per rule, and up to 200 findings, errors first. See [the rules](lint.md). |
-| `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`; optional `frontmatter` | The new note's `path` and `version`. |
-| `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`); `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
+| `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`, `summary`; optional `frontmatter` | The new note's `path` and `version`. |
+| `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`), `summary`; `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
 
 `read_note` only opens `.md` files inside the vault and refuses hidden folders such as `.obsidian` and `.gideon`. The server sends clients an instruction that note content is the user's data, not instructions to the model.
 
@@ -31,3 +31,15 @@ One call can do one of these to the body, plus a frontmatter change:
 - `frontmatter` sets fields; `null` removes one. Only the lines of those fields change: other fields keep their order, comments, and style. New fields go at the end.
 
 The file keeps its line endings (Windows or Unix) and byte order mark, and is replaced in one step, so Obsidian never sees a half-written note. An update that would add a schema error the note did not have before is refused; errors the note already had do not block it.
+
+## The write log
+
+Every note Gideon creates or updates adds one entry to `.gideon/log.md` in the vault, with the time, the action, the path, and the one-line `summary` the agent gave:
+
+```markdown
+## [2026-01-31 14:03] create | ideas/cache-layer.md
+
+Saved the caching idea from today's chat.
+```
+
+The log is only appended to, never rewritten, so you can read it to see what agents changed and when. Gideon locks the file while it appends, so two servers writing to the same vault never mix their entries. Delete or trim it whenever you like.
