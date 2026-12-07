@@ -96,24 +96,57 @@ def parse_note(path: str, data: bytes) -> Note:
     )
 
 
+def matches_folder(folder: str, entries: Iterable[str]) -> bool:
+    """Tell whether a folder is named by any entry.
+
+    Args:
+        folder: Folder path relative to the vault root, with `/` separators.
+        entries: Folder names (match at any depth) or paths from the root (contain a `/`).
+
+    Returns:
+        True when an entry names this folder.
+    """
+    name = folder.rsplit("/", 1)[-1]
+    for entry in entries:
+        entry = entry.strip("/")
+        if entry == folder or ("/" not in entry and entry == name):
+            return True
+    return False
+
+
+def in_folders(path: str, entries: Iterable[str]) -> bool:
+    """Tell whether a file sits anywhere inside a folder named by the entries.
+
+    Args:
+        path: File path relative to the vault root, with `/` separators.
+        entries: Same format as in `matches_folder`.
+
+    Returns:
+        True when one of the file's parent folders matches.
+    """
+    entries = list(entries)
+    parts = path.split("/")[:-1]
+    return any(matches_folder("/".join(parts[: i + 1]), entries) for i in range(len(parts)))
+
+
 def list_files(root: Path, ignore: Iterable[str] = ()) -> list[str]:
     """List every file in the vault, skipping hidden and ignored folders.
 
     Args:
         root: The vault root.
-        ignore: Folders to skip, relative to the root, with `/` separators.
+        ignore: Folders to skip, in the format of `matches_folder`.
 
     Returns:
         Sorted paths relative to the root, with `/` separators.
     """
-    ignored = {folder.strip("/") for folder in ignore}
+    ignore = list(ignore)
     found = []
     for directory, subdirs, files in root.walk():
         rel_dir = directory.relative_to(root).as_posix()
         subdirs[:] = [
             name
             for name in subdirs
-            if not name.startswith(".") and _join(rel_dir, name) not in ignored
+            if not name.startswith(".") and not matches_folder(_join(rel_dir, name), ignore)
         ]
         # Symlinked files could expose content from outside the vault.
         found.extend(
@@ -129,7 +162,7 @@ def iter_notes(root: Path, ignore: Iterable[str] = ()) -> Iterator[Note]:
 
     Args:
         root: The vault root.
-        ignore: Folders to skip, relative to the root, with `/` separators.
+        ignore: Folders to skip, in the format of `matches_folder`.
 
     Yields:
         Each `.md` note, in path order.
