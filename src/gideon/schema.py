@@ -137,8 +137,7 @@ def load_schema(root: Path) -> Schema | None:
 
 def dump_schema(schema: Schema) -> str:
     """Render a schema as YAML, leaving out fields at their default value."""
-    data = schema.model_dump(exclude_defaults=True)
-    data["version"] = schema.version
+    data = {"version": schema.version, **schema.model_dump(exclude_defaults=True)}
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
@@ -182,7 +181,20 @@ def infer_schema(notes: Sequence[Note]) -> Schema:
         schema.folders["."] = _infer_rule(at_root, schema.required_fields)
     for top in (f for f in all_folders if "/" not in f):
         visit(top, None)
+    _promote_common_required(schema)
     return schema
+
+
+def _promote_common_required(schema: Schema) -> None:
+    """Make the field list most folders share the default, so folders only list exceptions."""
+    effective = [schema.required_for(rule) for rule in schema.folders.values()]
+    shared = Counter(tuple(fields) for fields in effective if fields)
+    if not shared:
+        return
+    default = list(shared.most_common(1)[0][0])
+    for rule, fields in zip(schema.folders.values(), effective, strict=True):
+        rule.required_fields = None if fields == default else fields
+    schema.required_fields = default
 
 
 def _infer_rule(notes: list[Note], default_required: list[str]) -> FolderRule:

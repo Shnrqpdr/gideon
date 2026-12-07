@@ -74,6 +74,15 @@ def test_infer_describes_existing_conventions(make_vault):
     assert schema.folders["."].required_fields == []  # loose notes at the root
 
 
+def test_infer_makes_the_most_shared_field_list_the_default(make_vault):
+    """Folders should list only their exceptions, not repeat the vault-wide fields."""
+    files = dict(SAMPLE_VAULT)
+    files.update({f"extra/n{i}.md": FM.format(type="note", extra="status: x\n") for i in range(9)})
+    schema = infer_schema(list(iter_notes(make_vault(files))))
+    assert schema.required_fields == ["title", "date", "tags", "type"]
+    assert schema.folders["concepts"].required_fields is None
+
+
 def test_cli_infer_prints_a_loadable_schema(make_vault, capsys):
     """The printed schema must round-trip, since users save it as is."""
     root = make_vault(SAMPLE_VAULT)
