@@ -1,31 +1,65 @@
-# Gideon
+<p align="center">
+  <img src="docs/assets/gideon.jpg" alt="Gideon Ofnir, the All-Knowing, bent over his books by candlelight in the Roundtable Hold library" width="720">
+  <br>
+  <sub>Gideon Ofnir, the All-Knowing. Screenshot from <i>Elden Ring</i>, © FromSoftware / Bandai Namco, not covered by this project's license.</sub>
+</p>
 
-Gideon is a local [MCP](https://modelcontextprotocol.io) server that keeps a markdown knowledge base, such as an Obsidian vault or a plain folder of notes, consistent with an explicit schema. Your AI client (Claude, ChatGPT, Cursor, Copilot) does the thinking; Gideon gives it fast search, reliable reads, and a checker that knows your vault's rules.
+<h1 align="center">Gideon</h1>
 
-- **Search** every note by words, ignoring case and accents, filtered by folder, type, status, or tag.
-- **Read** a note with its frontmatter, resolved links, and the notes that link back to it.
-- **Check** the vault against a schema: required frontmatter, file naming, broken links, orphan notes, near-duplicate tags.
-- **Stay out of the way**: your notes stay plain markdown files. Gideon calls no AI model and makes no network calls; its index lives in your cache folder, not in the vault.
+<p align="center">
+  Keep your markdown knowledge base in order, and let your AI agent use it.
+</p>
 
-> Status: early development. The server is read-only for now; writing and adapting notes come next.
+<p align="center">
+  <a href="https://github.com/Shnrqpdr/gideon/actions/workflows/ci.yml"><img src="https://github.com/Shnrqpdr/gideon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Shnrqpdr/gideon/releases"><img src="https://img.shields.io/github/v/release/Shnrqpdr/gideon" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+</p>
+
+Gideon is an [MCP](https://modelcontextprotocol.io) server that runs on your computer and looks after a folder of markdown notes: an Obsidian vault, a docs folder, a second brain. Your AI client (Claude, ChatGPT, Cursor, Copilot) does the thinking. Gideon gives it fast search, complete reads, and a checker that knows your vault's rules.
+
+## Why
+
+Every knowledge base has rules: ideas go in one folder, meeting notes are named by date, every note has a `type` and some tags. Those rules usually live in a README or in an agent prompt, where nothing checks them, so they drift. A folder appears that no rule mentions, the same tag gets two spellings, links break when a note is renamed.
+
+Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the first version from the vault you already have, and checks every note against it. Agents get the same view through MCP, so they search, read, and file notes the way you would.
+
+## What it does
+
+- **Search** notes by words, ignoring case and accents, and filter by folder, type, status, or tag.
+- **Read** a note with its frontmatter, the files its links point to, and the notes that link back to it.
+- **Describe** your vault's existing conventions as a schema you can review and edit.
+- **Check** the vault against that schema: required frontmatter, allowed `type` and `status` per folder, file naming, broken links, orphan notes, near-duplicate tags, paragraphs broken mid-sentence.
+
+Gideon never changes your notes in this version: every tool is read-only.
+
+```mermaid
+flowchart LR
+    editor["Obsidian or any editor"] -- edits --> vault[("Vault: *.md files<br/>+ .gideon/schema.yaml")]
+    gideon["Gideon"] -- reads --> vault
+    gideon -- keeps --> index[("Search index<br/>in your cache folder")]
+    client["AI client<br/>(Claude, ChatGPT, Cursor...)"] -- MCP --> gideon
+```
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python for you. Until Gideon is on PyPI, run it straight from GitHub:
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python for you. Gideon runs straight from GitHub:
 
 ```bash
-uvx --from git+https://github.com/Shnrqpdr/gideon gideon --version
+uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon --version
 ```
 
 ```
 gideon 0.1.0
 ```
 
-To keep commands short below, make an alias: `alias gideon='uvx --from git+https://github.com/Shnrqpdr/gideon gideon'`.
+To keep the commands below short, make an alias:
+
+```bash
+alias gideon='uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon'
+```
 
 ### 1. Describe your vault
-
-Gideon learns the rules your vault already follows:
 
 ```bash
 gideon schema infer --vault ~/notes
@@ -54,7 +88,7 @@ folders:
     naming: slug
 ```
 
-Review it, fix what is wrong, and save it as `~/notes/.gideon/schema.yaml`. [The vault schema](docs/schema.md) explains every key.
+Fix what is wrong and save it as `~/notes/.gideon/schema.yaml`. [The vault schema](docs/schema.md) explains every key.
 
 ### 2. Check it
 
@@ -81,34 +115,62 @@ orphan (warning, 3)
 Claude Code:
 
 ```bash
-claude mcp add --scope user gideon -- uvx --from git+https://github.com/Shnrqpdr/gideon gideon serve --vault /absolute/path/to/notes
+claude mcp add --scope user gideon -- uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon serve --vault /absolute/path/to/notes
 ```
 
-Claude Desktop, Cursor, and other clients that use a JSON config:
+Claude Desktop, Cursor, and other clients with a JSON config:
 
 ```json
 {
   "mcpServers": {
     "gideon": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Shnrqpdr/gideon", "gideon", "serve", "--vault", "/absolute/path/to/notes"]
+      "args": ["--from", "git+https://github.com/Shnrqpdr/gideon@v0.1.0", "gideon", "serve", "--vault", "/absolute/path/to/notes"]
     }
   }
 }
 ```
 
-Then ask things like "what do my notes say about caching?" or "which notes break my vault's rules?". [MCP tools](docs/tools.md) describes what the agent can call.
+Then ask things like "what do my notes say about caching?" or "which notes break my vault's rules?".
+
+## Tools
+
+| Tool | What the agent gets |
+|---|---|
+| `vault_overview` | The schema and note counts per folder, type, status, and tag. Agents call it first. |
+| `search_notes` | Notes containing every word of a query, best first, with a snippet. |
+| `list_notes` | Notes by folder, type, status, or tag. |
+| `read_note` | One note with frontmatter, resolved links, backlinks, and a content hash. |
+| `lint_vault` | Schema problems, counted per rule. |
+
+Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs show up within two seconds, and so do schema changes.
+
+## Your data
+
+- Your notes stay plain markdown files. Gideon is never the only copy of anything.
+- Gideon calls no AI model and makes no network calls.
+- The search index lives in your user cache folder, readable only by you, never inside the vault. Synced folders and SQLite files don't mix.
+- Agents can only read `.md` files inside the vault. Hidden folders and the folders you list under `ignore` are out of reach.
+
+## Roadmap
+
+- **Write and adapt:** create and update notes that follow the schema, without overwriting edits made in Obsidian meanwhile; propose fixes for lint findings; start a new vault from scratch.
+- **Ingest agent sessions:** turn Claude Code memories and session transcripts into notes.
+- **Install in one click:** PyPI package, Claude Desktop bundle, and an HTTP transport for remote clients.
+
+## Documentation
+
+[docs/README.md](docs/README.md) lists every page.
 
 ## Develop
 
 ```bash
 uv sync
-uv run gideon --version
 uv run ruff check && uv run ruff format --check
 uv run pytest
 ```
 
-See [docs/README.md](docs/README.md) for the rest of the documentation and [AGENTS.md](AGENTS.md) for how to contribute.
+[AGENTS.md](AGENTS.md) covers the workflow and conventions, and [ADR 0001](docs/adr/0001-architecture.md) explains the architecture.
 
 ## License
 
