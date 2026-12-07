@@ -11,6 +11,17 @@ uv run ruff check && uv run ruff format --check
 uv run pytest
 ```
 
+## Layout
+
+| Module | Role |
+|---|---|
+| `src/gideon/vault.py` | Read notes: frontmatter, title, tags, links; resolve links like Obsidian. |
+| `src/gideon/schema.py` | Load `.gideon/schema.yaml` and infer one from an existing vault. |
+| `src/gideon/lint.py` | Check notes against the schema. |
+| `src/gideon/index.py` | SQLite FTS5 index in the OS cache folder: search, listing, backlinks. |
+| `src/gideon/server.py` | MCP server and its tools. |
+| `src/gideon/cli.py` | `gideon` command: `schema infer`, `lint`, `serve`. |
+
 ## Workflow
 
 - Trunk-based: `main` is always releasable. Work on a short-lived branch, open a small pull request that a human can review in one sitting, and squash-merge it once CI passes.
