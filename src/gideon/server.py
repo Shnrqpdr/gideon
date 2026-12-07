@@ -14,7 +14,7 @@ from gideon import __version__
 from gideon.index import NoteSummary, SearchHit, VaultIndex
 from gideon.lint import lint_vault as run_lint
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, load_schema
-from gideon.vault import LinkResolver, list_files, parse_note
+from gideon.vault import LinkResolver, in_folders, list_files, parse_note
 
 # Re-scanning the vault on every call is slow on network or WSL-mounted drives.
 SYNC_INTERVAL_SECONDS = 2.0
@@ -117,10 +117,13 @@ class _Vault:
         if not rel.endswith(".md"):
             rel += ".md"
         target = (self.root / rel).resolve()
-        if not target.is_relative_to(self.root) or any(
-            part.startswith(".") for part in target.relative_to(self.root).parts
-        ):
+        if not target.is_relative_to(self.root):
             raise ToolError(f"'{path}' is not a note inside the vault")
+        rel_parts = target.relative_to(self.root).parts
+        if any(part.startswith(".") for part in rel_parts) or in_folders(
+            "/".join(rel_parts), self.ignore()
+        ):
+            raise ToolError(f"'{path}' is in a folder Gideon does not read")
         if not target.is_file():
             raise ToolError(f"no note at '{path}'; use search_notes or list_notes to find paths")
         return target.relative_to(self.root).as_posix()

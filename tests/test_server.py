@@ -11,7 +11,10 @@ pytestmark = pytest.mark.anyio
 
 NOTE = "---\ntitle: {title}\ntype: idea\nstatus: seed\ntags: [infra]\n---\n{body}\n"
 VAULT = {
-    ".gideon/schema.yaml": "version: 1\nfolders:\n  ideas: {type: idea, naming: slug}\n",
+    ".gideon/schema.yaml": (
+        "version: 1\nignore: [private]\nfolders:\n  ideas: {type: idea, naming: slug}\n"
+    ),
+    "private/diary.md": "secret",
     "ideas/cache-layer.md": NOTE.format(title="Cache layer", body="Use Redis. See [[queue]]."),
     "ideas/queue.md": NOTE.format(title="Queue", body="Kafka or SQS."),
     "loose/Bad Name.md": "outside every folder rule\n",
@@ -69,10 +72,18 @@ async def test_read_note_resolves_outgoing_links(client):
 
 
 @pytest.mark.parametrize(
-    "path", ["../outside.md", "/etc/passwd", ".gideon/schema.yaml", "ideas/../../outside", "nope"]
+    "path",
+    [
+        "../outside.md",
+        "/etc/passwd",
+        ".gideon/schema.yaml",
+        "ideas/../../outside",
+        "private/diary",
+        "nope",
+    ],
 )
 async def test_read_note_refuses_paths_outside_the_vault(client, vault, path):
-    """An agent must not be able to read files outside the vault or Gideon's own config."""
+    """Agents must not read outside the vault, Gideon's config, or folders the user ignored."""
     (vault.parent / "outside.md").write_text("secret")
     result = await client.call_tool("read_note", {"path": path})
     assert result.is_error
