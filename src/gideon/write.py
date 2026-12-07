@@ -84,6 +84,7 @@ def create_note(
             with that name exists. Nothing is written.
     """
     summary = _one_line(summary)
+    _log_path(root)
     folder = _safe_folder(root, schema, folder)
     slug = _slugify(title)
     if not slug:
@@ -156,6 +157,7 @@ def update_note(
             written.
     """
     summary = _one_line(summary)
+    _log_path(root)
     if body is not None and append is not None:
         raise WriteError("give either body (to replace it) or append, not both")
     if section is not None and append is None:
@@ -210,9 +212,10 @@ def log_write(root: Path, action: str, rel: str, summary: str) -> None:
     """
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     entry = f"## [{stamp}] {action} | {rel}\n\n{summary}\n\n".encode()
-    path = root / LOG_PATH
+    path = _log_path(root)
     path.parent.mkdir(exist_ok=True)
-    with path.open("ab") as log:
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(path, flags, 0o644), "ab") as log:
         # The lock serializes writers, so entries from two servers never interleave.
         if os.name == "nt":
             import msvcrt
@@ -243,7 +246,7 @@ def recent_writes(root: Path, limit: int = 10) -> list[str]:
         Entries as `[YYYY-MM-DD HH:MM] action | path: summary`.
     """
     path = root / LOG_PATH
-    if not path.is_file():
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
         return []
     with path.open("rb") as log:
         # Only the tail matters, and the log only grows.
@@ -369,7 +372,10 @@ def _append(body: str, text: str, section: str | None) -> str:
 def _replace(path: Path, data: bytes, base_version: str) -> None:
     """Write a file atomically: readers see the old or the new content, never a mix."""
     tmp = path.with_name(f".{path.name}.gideon-tmp")
-    tmp.write_bytes(data)
+    # Exclusive create refuses a symlink planted at the temporary name.
+    tmp.unlink(missing_ok=True)
+    with tmp.open("xb") as handle:
+        handle.write(data)
     try:
         # forge-simplicity: an edit landing between this check and the rename is lost,
         # revisit if users report it; the window is a few milliseconds.
@@ -408,6 +414,14 @@ def _safe_folder(root: Path, schema: Schema, folder: str) -> str:
 def _fold(path: str) -> str:
     """Spell a path the way case-insensitive file systems compare it."""
     return unicodedata.normalize("NFC", path).casefold()
+
+
+def _log_path(root: Path) -> Path:
+    """Return the log's path, refusing links that could point outside the vault."""
+    path = root / LOG_PATH
+    if path.parent.is_symlink() or path.is_symlink():
+        raise WriteError(f"{LOG_PATH} or its folder is a symlink; Gideon does not write there")
+    return path
 
 
 def _one_line(summary: str) -> str:

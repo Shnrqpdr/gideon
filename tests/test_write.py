@@ -231,3 +231,33 @@ def test_concurrent_log_writers_never_interleave(vault):
     assert len(entries) == 400
     assert len(recent_writes(vault, limit=1000)) >= 1
     assert all(e.endswith("x" * 2000) for e in text.rstrip("\n").split("\n\n")[1::2])
+
+
+@pytest.mark.parametrize("link", ["log", "folder"])
+def test_symlinked_log_is_refused_before_writing(styled, tmp_path, link):
+    """A shared vault must not turn the log into a way to append to files outside it."""
+    target = tmp_path / "outside"
+    target.mkdir()
+    (target / "log.md").write_text("keep")
+    gideon = styled / ".gideon"
+    if link == "log":
+        (gideon / "log.md").symlink_to(target / "log.md")
+    else:
+        (target / "schema.yaml").write_text(SCHEMA)
+        for child in gideon.iterdir():
+            child.unlink()
+        gideon.rmdir()
+        gideon.symlink_to(target)
+    with pytest.raises(WriteError, match="symlink"):
+        update(styled, body="x")
+    assert (target / "log.md").read_text() == "keep"
+    assert (styled / "ideas/queue.md").read_text() == STYLED
+    assert recent_writes(styled) == []
+
+
+def test_symlink_at_temporary_name_is_not_followed(styled, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_text("keep")
+    (styled / "ideas/.queue.md.gideon-tmp").symlink_to(victim)
+    update(styled, body="x")
+    assert victim.read_text() == "keep"
