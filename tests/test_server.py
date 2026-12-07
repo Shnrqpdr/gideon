@@ -43,7 +43,7 @@ async def test_only_write_tools_are_marked_as_writing(client):
     """Clients may auto-approve read-only tools, so every tool that writes must say so."""
     tools = (await client.list_tools()).tools
     writers = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writers == {"create_note"}
+    assert writers == {"create_note", "update_note"}
     assert {t.name for t in tools} - writers == {
         "vault_overview",
         "search_notes",
@@ -163,3 +163,26 @@ async def test_serve_over_stdio(vault, tmp_path):
         await session.initialize()
         result = await session.call_tool("search_notes", {"query": "redis"})
     assert [h["path"] for h in result.structured_content["result"]] == ["ideas/cache-layer.md"]
+
+
+async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
+    """The agent's stale copy must lose to the user's newer edit, and learn the new version."""
+    note = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
+    (vault / "ideas/queue.md").write_text(NOTE.format(title="Queue", body="User edit."))
+    result = await client.call_tool(
+        "update_note", {"path": "ideas/queue", "base_version": note["version"], "body": "Agent."}
+    )
+    assert result.is_error
+    assert "changed since you read it" in result.content[0].text
+    assert "User edit." in (vault / "ideas/queue.md").read_text()
+    fresh = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
+    updated = await client.call_tool(
+        "update_note",
+        {
+            "path": "ideas/queue",
+            "base_version": fresh["version"],
+            "append": "- done",
+            "section": "Log",
+        },
+    )
+    assert updated.structured_content["path"] == "ideas/queue.md"

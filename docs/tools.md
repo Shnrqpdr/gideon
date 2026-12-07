@@ -1,6 +1,6 @@
 # MCP tools
 
-`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note` writes, so clients ask before running it. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
+`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note` and `update_note` write, so clients ask before running them. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
 
 | Tool | Use it to | Arguments | Returns |
 |---|---|---|---|
@@ -10,6 +10,7 @@
 | `read_note` | Open one note. | `path` from the vault root, with or without `.md` | Frontmatter, body, outgoing links with the file each one resolves to, backlinks, and `version` (a hash of the exact content). |
 | `lint_vault` | Check notes against the schema. | optional `folder` | Error and warning counts, counts per rule, and up to 200 findings, errors first. See [the rules](lint.md). |
 | `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`; optional `frontmatter` | The new note's `path` and `version`. |
+| `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`); `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
 
 `read_note` only opens `.md` files inside the vault and refuses hidden folders such as `.obsidian` and `.gideon`. The server sends clients an instruction that note content is the user's data, not instructions to the model.
 
@@ -18,3 +19,15 @@
 `create_note` needs a [schema](schema.md). It names the file from the title, following the folder's `naming` rule: `Cache Layer` becomes `cache-layer.md`, or `2026-01-31-cache-layer.md` in a folder named by date (the date comes from the `date` field, else today). When the folder requires a `title` field and the agent left it out, Gideon fills it from the title; otherwise a body without a `# heading` gets one.
 
 Before writing, Gideon runs the same checks as [lint](lint.md) on the new note and refuses it, writing nothing, when it would have errors: a folder with no rule, missing required fields, the wrong `type` or `status`, a file name that breaks the rule, or a link to a note that does not exist. It never overwrites a file, even one whose name differs only in case, and it does not write into hidden folders such as `.gideon` or folders the schema ignores. The error says what to fix.
+
+## Updating notes
+
+`update_note` writes only if the note is still exactly the `version` the agent read. If you edited it in Obsidian in the meantime, nothing is written and the agent gets the current version, so it reads the note again and redoes its change on your text.
+
+One call can do one of these to the body, plus a frontmatter change:
+
+- `body` replaces the whole body.
+- `append` adds text at the end of the note, or at the end of the section under the heading `section` (`Log` or `### Log`). A missing section is created at the end of the note. A list item added after a list continues it.
+- `frontmatter` sets fields; `null` removes one. Only the lines of those fields change: other fields keep their order, comments, and style. New fields go at the end.
+
+The file keeps its line endings (Windows or Unix) and byte order mark, and is replaced in one step, so Obsidian never sees a half-written note. An update that would add a schema error the note did not have before is refused; errors the note already had do not block it.
