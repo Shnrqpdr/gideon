@@ -70,7 +70,7 @@ def lint_vault(root: Path, schema: Schema) -> list[Finding]:
     findings = list(_check_links_and_orphans(notes, files, schema))
     for note in notes:
         if not schema.is_raw(note.path):
-            findings.extend(_check_note(note, schema))
+            findings.extend(check_note(note, schema))
     findings.extend(_check_similar_tags(notes, schema))
     kept = [f for f in findings if f.rule not in schema.disabled_rules]
     return sorted(kept, key=lambda f: (f.path, list(RULES).index(f.rule), f.message))
@@ -80,7 +80,16 @@ def _finding(rule: str, path: str, message: str) -> Finding:
     return Finding(rule, RULES[rule], path, message)
 
 
-def _check_note(note: Note, schema: Schema) -> Iterator[Finding]:
+def check_note(note: Note, schema: Schema) -> Iterator[Finding]:
+    """Check one note against its folder rule, without vault-wide checks such as links.
+
+    Args:
+        note: The note to check.
+        schema: The vault's schema.
+
+    Yields:
+        The note's findings, including rules the schema disables.
+    """
     if _count_hard_wraps(note.body) >= _HARD_WRAP_MIN_LINES:
         yield _finding(
             "hard-wrap",

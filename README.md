@@ -29,13 +29,12 @@ Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the fir
 - **Read** a note with its frontmatter, the files its links point to, and the notes that link back to it.
 - **Describe** your vault's existing conventions as a schema you can review and edit.
 - **Check** the vault against that schema: required frontmatter, allowed `type` and `status` per folder, file naming, broken links, orphan notes, near-duplicate tags, paragraphs broken mid-sentence.
-
-Gideon never changes your notes in this version: every tool is read-only.
+- **Create** notes that follow the schema: Gideon names the file and refuses a note that would break the rules. It never overwrites an existing file.
 
 ```mermaid
 flowchart LR
     editor["Obsidian or any editor"] -- edits --> vault[("Vault: *.md files<br/>+ .gideon/schema.yaml")]
-    gideon["Gideon"] -- reads --> vault
+    gideon["Gideon"] -- reads and writes --> vault
     gideon -- keeps --> index[("Search index<br/>in your cache folder")]
     client["AI client<br/>(Claude, ChatGPT, Cursor...)"] -- MCP --> gideon
 ```

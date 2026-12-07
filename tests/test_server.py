@@ -39,17 +39,44 @@ async def client(vault):
         yield connected
 
 
-async def test_every_tool_is_read_only(client):
-    """Clients may auto-approve read-only tools, so none of them may write."""
+async def test_only_write_tools_are_marked_as_writing(client):
+    """Clients may auto-approve read-only tools, so every tool that writes must say so."""
     tools = (await client.list_tools()).tools
-    assert {t.name for t in tools} == {
+    writers = {t.name for t in tools if not t.annotations.read_only_hint}
+    assert writers == {"create_note"}
+    assert {t.name for t in tools} - writers == {
         "vault_overview",
         "search_notes",
         "list_notes",
         "read_note",
         "lint_vault",
     }
-    assert all(t.annotations.read_only_hint for t in tools)
+
+
+async def test_created_note_is_readable_at_once(client):
+    """An agent reads back what it just wrote, with the same version."""
+    created = await client.call_tool(
+        "create_note",
+        {
+            "folder": "ideas",
+            "title": "Event Bus",
+            "body": "Like [[queue]].",
+            "frontmatter": {"title": "Event Bus", "type": "idea", "status": "seed"},
+        },
+    )
+    note = (await client.call_tool("read_note", {"path": "ideas/event-bus"})).structured_content
+    assert note["version"] == created.structured_content["version"]
+    queue = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
+    assert "ideas/event-bus.md" in queue["backlinks"]
+
+
+async def test_refused_create_explains_the_fix(client):
+    """Agents fix their call from the error message, so it must name the problem."""
+    result = await client.call_tool(
+        "create_note", {"folder": "ideas", "title": "X", "body": "", "frontmatter": {"type": "y"}}
+    )
+    assert result.is_error
+    assert "expected 'idea'" in result.content[0].text
 
 
 async def test_search_then_read_with_backlinks(client):
