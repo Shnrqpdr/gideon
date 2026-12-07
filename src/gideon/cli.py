@@ -1,12 +1,15 @@
 """Command-line entry point for Gideon."""
 
 import argparse
+import json
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from gideon import __version__
-from gideon.schema import SCHEMA_PATH, dump_schema, infer_schema
+from gideon.lint import RULES, lint_vault
+from gideon.schema import SCHEMA_PATH, SchemaError, dump_schema, infer_schema, load_schema
 from gideon.vault import iter_notes
 
 
@@ -31,6 +34,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_vault_argument(infer)
     infer.set_defaults(handler=_schema_infer)
+
+    lint = commands.add_parser("lint", help="check the vault against its schema")
+    _add_vault_argument(lint)
+    lint.add_argument("--format", choices=["text", "json"], default="text", help="output format")
+    lint.set_defaults(handler=_lint)
     return parser
 
 
@@ -73,3 +81,30 @@ def _schema_infer(args: argparse.Namespace) -> int:
     )
     sys.stdout.write(dump_schema(schema))
     return 0
+
+
+def _lint(args: argparse.Namespace) -> int:
+    try:
+        schema = load_schema(args.vault)
+    except SchemaError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    if schema is None:
+        sys.stderr.write(
+            f"no schema at {args.vault / SCHEMA_PATH}; create one with: gideon schema infer\n"
+        )
+        return 2
+    findings = lint_vault(args.vault, schema)
+    if args.format == "json":
+        sys.stdout.write(json.dumps([asdict(f) for f in findings], ensure_ascii=False, indent=2))
+        sys.stdout.write("\n")
+    else:
+        for rule, severity in RULES.items():
+            matching = [f for f in findings if f.rule == rule]
+            if matching:
+                sys.stdout.write(f"{rule} ({severity}, {len(matching)})\n")
+                for f in matching:
+                    sys.stdout.write(f"  {f.path or '(vault)'}: {f.message}\n")
+        errors = sum(f.severity == "error" for f in findings)
+        sys.stdout.write(f"{errors} errors, {len(findings) - errors} warnings\n")
+    return 1 if any(f.severity == "error" for f in findings) else 0
