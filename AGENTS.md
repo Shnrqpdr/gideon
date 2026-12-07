@@ -24,9 +24,15 @@ uv run pytest
 
 ## Workflow
 
-- Trunk-based: `main` is always releasable. Work on a short-lived branch, open a small pull request that a human can review in one sitting, and squash-merge it once CI passes.
+- Trunk-based: `main` is always releasable. Work on a short-lived branch, open a small pull request that a human can review in one sitting, and squash-merge it once CI passes. Pull requests run lint and tests on Linux only; the Windows/macOS/Linux matrix runs when a release is tagged.
 - One logical change per pull request. Tests and docs ship with the code they cover.
 - Decisions that shape the project go in `docs/adr/`. Read [ADR 0001](docs/adr/0001-architecture.md) before changing the architecture.
+
+## Release
+
+1. Bump `version` in `pyproject.toml` (and run `uv lock`) in a pull request, and merge it.
+2. Tag `main` and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. `.github/workflows/release.yml` runs the checks on Windows, macOS, and Linux, refuses a tag that differs from the package version, builds the wheel and sdist, and publishes a GitHub release with notes generated from the merged pull requests.
 
 ## Conventions
 
