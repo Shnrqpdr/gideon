@@ -22,8 +22,8 @@ def test_link_targets_drop_aliases_headings_and_blocks():
 
 
 def test_relative_markdown_links_are_kept_and_urls_dropped():
-    """Markdown links between notes count as links; web and mail links do not."""
-    body = "[x](sub/other%20note.md#part) [y](https://example.com) [z](mailto:a@b.c)"
+    """Markdown links between notes count as links; web, mail, and query-only links do not."""
+    body = "[x](sub/other%20note.md#part) [y](https://example.com) [z](mailto:a@b.c) [q](?tab=1)"
     assert parse_note("a.md", body.encode()).links == ("sub/other note.md",)
 
 

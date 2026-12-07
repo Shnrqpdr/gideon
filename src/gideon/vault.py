@@ -250,7 +250,8 @@ def _extract_links(body: str) -> Iterator[str]:
             yield target
     for match in _MD_LINK.finditer(text):
         target = unquote(match.group(1).split("#", 1)[0])
-        if target and ":" not in target:
+        # Skip URLs (scheme:...) and query-only links such as Google Docs tab anchors.
+        if target and ":" not in target and not target.startswith("?"):
             yield target
 
 
