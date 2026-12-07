@@ -63,6 +63,12 @@ async def test_search_then_read_with_backlinks(client):
     assert len(note["version"]) == 64
 
 
+async def test_read_note_returns_the_on_disk_spelling(client):
+    """Paths in answers must match real files, whatever casing the agent used."""
+    note = (await client.call_tool("read_note", {"path": "IDEAS/Queue"})).structured_content
+    assert note["path"] == "ideas/queue.md"
+
+
 async def test_read_note_resolves_outgoing_links(client):
     """Agents follow links without guessing paths."""
     note = (
@@ -79,6 +85,8 @@ async def test_read_note_resolves_outgoing_links(client):
         ".gideon/schema.yaml",
         "ideas/../../outside",
         "private/diary",
+        "Private/diary.md",
+        "ideas\\..\\private\\diary",
         "nope",
     ],
 )
