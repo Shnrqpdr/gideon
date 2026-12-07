@@ -1,5 +1,6 @@
 """MCP server that gives AI agents read access to a vault."""
 
+import posixpath
 import time
 from collections import Counter
 from dataclasses import asdict
@@ -14,7 +15,7 @@ from gideon import __version__
 from gideon.index import NoteSummary, SearchHit, VaultIndex
 from gideon.lint import lint_vault as run_lint
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, load_schema
-from gideon.vault import LinkResolver, in_folders, list_files, parse_note
+from gideon.vault import LinkResolver, list_files, parse_note
 
 # Re-scanning the vault on every call is slow on network or WSL-mounted drives.
 SYNC_INTERVAL_SECONDS = 2.0
@@ -111,22 +112,24 @@ class _Vault:
         except SchemaError as exc:
             self.schema, self.schema_error = None, str(exc)
 
-    def note_path(self, path: str) -> str:
-        """Turn a path from the agent into a safe vault-relative note path."""
-        rel = path.strip().replace("\\", "/").lstrip("/")
+    def note_path(self, path: str, files: list[str]) -> str:
+        """Match a path from the agent to a note Gideon lists, in its on-disk spelling.
+
+        Only listed files can be read, so hidden, ignored, and symlinked files stay out of
+        reach however the path is spelled (`..`, case, separators).
+        """
+        rel = posixpath.normpath(path.strip().replace("\\", "/").lstrip("/"))
         if not rel.endswith(".md"):
             rel += ".md"
-        target = (self.root / rel).resolve()
-        if not target.is_relative_to(self.root):
-            raise ToolError(f"'{path}' is not a note inside the vault")
-        rel_parts = target.relative_to(self.root).parts
-        if any(part.startswith(".") for part in rel_parts) or in_folders(
-            "/".join(rel_parts), self.ignore()
-        ):
-            raise ToolError(f"'{path}' is in a folder Gideon does not read")
-        if not target.is_file():
-            raise ToolError(f"no note at '{path}'; use search_notes or list_notes to find paths")
-        return target.relative_to(self.root).as_posix()
+        notes = [f for f in files if f.endswith(".md")]
+        if rel in notes:
+            return rel
+        by_case = {f.casefold(): f for f in notes}
+        if rel.casefold() in by_case:
+            return by_case[rel.casefold()]
+        raise ToolError(
+            f"no readable note at '{path}'; use search_notes or list_notes to find paths"
+        )
 
 
 def create_server(root: Path) -> MCPServer:
@@ -201,9 +204,10 @@ def create_server(root: Path) -> MCPServer:
         this exact content.
         """
         index = vault.fresh()
-        rel = vault.note_path(path)
+        files = list_files(vault.root, vault.ignore())
+        rel = vault.note_path(path, files)
         note = parse_note(rel, (vault.root / rel).read_bytes())
-        resolver = LinkResolver(list_files(vault.root, vault.ignore()))
+        resolver = LinkResolver(files)
         return NoteContent(
             path=rel,
             title=note.title,
