@@ -192,3 +192,14 @@ async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
     assert updated.structured_content["path"] == "ideas/queue.md"
     overview = (await client.call_tool("vault_overview", {})).structured_content
     assert overview["recent_writes"][-1].endswith("update | ideas/queue.md: Mark done.")
+
+
+async def test_file_this_prompt_walks_through_the_write_tools(client):
+    """Clients offer the prompt as a command; it must lead to the real tools and ask on doubt."""
+    prompts = (await client.list_prompts()).prompts
+    assert [p.name for p in prompts] == ["file_this"]
+    result = await client.get_prompt("file_this", {"subject": "Use SQS for the queue."})
+    text = result.messages[0].content.text
+    for step in ("vault_overview", "search_notes", "update_note", "create_note", "ask me"):
+        assert step in text
+    assert text.endswith("What to file:\nUse SQS for the queue.")
