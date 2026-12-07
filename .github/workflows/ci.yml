@@ -1,16 +1,13 @@
 name: CI
 
+# Pull requests get a quick Linux check. The full Windows/macOS/Linux matrix runs on
+# release tags only (release.yml), to save runner time.
 on:
   pull_request:
-  push:
-    branches: [main]
 
 jobs:
   check:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
