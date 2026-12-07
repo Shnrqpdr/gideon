@@ -1,0 +1,225 @@
+"""Read the notes of a vault: frontmatter, title, tags, and links."""
+
+import hashlib
+import posixpath
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import unquote
+
+import yaml
+
+_FENCED_CODE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.M | re.S)
+_INLINE_CODE = re.compile(r"(`+)[^\n]+?\1")
+_WIKILINK = re.compile(r"!?\[\[([^\[\]]+?)\]\]")
+_MD_LINK = re.compile(r"!?\[[^\]]*\]\(<?([^)>\s]+)>?\)")
+_H1 = re.compile(r"^# +(.+?)\s*#*\s*$", re.M)
+
+
+class _StringDateLoader(yaml.SafeLoader):
+    """Safe YAML loader that keeps dates as strings and refuses aliases."""
+
+    def compose_node(self, parent: yaml.Node | None, index: object) -> yaml.Node | None:
+        """Compose a node, refusing aliases, which can expand a tiny note into a huge object."""
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("aliases (*name) are not allowed in frontmatter")
+        return super().compose_node(parent, index)
+
+
+# Dates stay strings so they round-trip unchanged and serialize to JSON.
+_StringDateLoader.yaml_implicit_resolvers = {
+    key: [(tag, regexp) for tag, regexp in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+    for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+
+
+@dataclass(frozen=True)
+class Note:
+    """One markdown note, as read from disk.
+
+    Attributes:
+        path: Path relative to the vault root, with `/` separators.
+        frontmatter: The YAML frontmatter, or None when the note has none or it is invalid.
+        frontmatter_error: Why the frontmatter could not be read, or None.
+        body: The text after the frontmatter.
+        links: Targets of wikilinks and relative markdown links, in order, without
+            aliases or heading anchors. Links inside code are left out.
+        hash: SHA-256 of the file's bytes, used to detect concurrent edits.
+    """
+
+    path: str
+    frontmatter: dict | None
+    frontmatter_error: str | None
+    body: str
+    links: tuple[str, ...]
+    hash: str
+
+    @property
+    def title(self) -> str:
+        """Return the frontmatter title, else the first H1, else the file name."""
+        if self.frontmatter and isinstance(self.frontmatter.get("title"), str):
+            return self.frontmatter["title"]
+        heading = _H1.search(_strip_code(self.body))
+        return heading.group(1) if heading else posixpath.splitext(posixpath.basename(self.path))[0]
+
+    @property
+    def tags(self) -> list[str]:
+        """Return the frontmatter tags, without a leading `#`."""
+        # forge-simplicity: inline #tags are not read, revisit when a vault relies on them
+        raw = (self.frontmatter or {}).get("tags") or []
+        if isinstance(raw, str):
+            raw = raw.replace(",", " ").split()
+        return [str(tag).lstrip("#") for tag in raw if str(tag).strip("# ")]
+
+
+def parse_note(path: str, data: bytes) -> Note:
+    """Parse a note from its raw bytes.
+
+    Args:
+        path: Path relative to the vault root, with `/` separators.
+        data: The file's content.
+
+    Returns:
+        The parsed note. Invalid frontmatter is reported in `frontmatter_error`, never raised.
+    """
+    text = data.decode("utf-8", errors="replace").removeprefix("﻿").replace("\r\n", "\n")
+    frontmatter, error, body = _split_frontmatter(text)
+    return Note(
+        path=path,
+        frontmatter=frontmatter,
+        frontmatter_error=error,
+        body=body,
+        links=tuple(_extract_links(body)),
+        hash=hashlib.sha256(data).hexdigest(),
+    )
+
+
+def list_files(root: Path, ignore: Iterable[str] = ()) -> list[str]:
+    """List every file in the vault, skipping hidden and ignored folders.
+
+    Args:
+        root: The vault root.
+        ignore: Folders to skip, relative to the root, with `/` separators.
+
+    Returns:
+        Sorted paths relative to the root, with `/` separators.
+    """
+    ignored = {folder.strip("/") for folder in ignore}
+    found = []
+    for directory, subdirs, files in root.walk():
+        rel_dir = directory.relative_to(root).as_posix()
+        subdirs[:] = [
+            name
+            for name in subdirs
+            if not name.startswith(".") and _join(rel_dir, name) not in ignored
+        ]
+        # Symlinked files could expose content from outside the vault.
+        found.extend(
+            _join(rel_dir, name)
+            for name in files
+            if not name.startswith(".") and not (directory / name).is_symlink()
+        )
+    return sorted(found)
+
+
+def iter_notes(root: Path, ignore: Iterable[str] = ()) -> Iterator[Note]:
+    """Read every markdown note in the vault.
+
+    Args:
+        root: The vault root.
+        ignore: Folders to skip, relative to the root, with `/` separators.
+
+    Yields:
+        Each `.md` note, in path order.
+    """
+    for path in list_files(root, ignore):
+        if path.endswith(".md"):
+            yield parse_note(path, (root / path).read_bytes())
+
+
+class LinkResolver:
+    """Resolve link targets to vault files the way Obsidian does."""
+
+    def __init__(self, paths: Iterable[str]) -> None:
+        """Index the vault's files.
+
+        Args:
+            paths: Every file in the vault, relative to the root, with `/` separators.
+        """
+        self._exact: dict[str, str] = {}
+        self._by_name: dict[str, list[str]] = defaultdict(list)
+        for path in sorted(paths):
+            self._exact[path.lower()] = path
+            name = posixpath.basename(path).lower()
+            self._by_name[name].append(path)
+            if name.endswith(".md"):
+                self._by_name[name.removesuffix(".md")].append(path)
+
+    def resolve(self, target: str, source: str = "") -> str | None:
+        """Find the file a link points to.
+
+        Tries the target as a path from the root, then relative to the linking note, then
+        as a file name anywhere in the vault. Matching ignores case.
+
+        Args:
+            target: The link target, as stored in `Note.links`.
+            source: Path of the note that holds the link.
+
+        Returns:
+            The resolved path, or None when nothing matches.
+        """
+        target = target.strip().lower()
+        relative = posixpath.normpath(posixpath.join(posixpath.dirname(source.lower()), target))
+        for candidate in (target, relative):
+            for path in (candidate, candidate + ".md"):
+                if path in self._exact:
+                    return self._exact[path]
+        matches = self._by_name.get(posixpath.basename(target), [])
+        if not matches:
+            return None
+        # Several files share the name: prefer one next to the linking note, as Obsidian does.
+        folder = posixpath.dirname(source)
+        return next((m for m in matches if posixpath.dirname(m) == folder), matches[0])
+
+
+def _split_frontmatter(text: str) -> tuple[dict | None, str | None, str]:
+    if not text.startswith("---\n"):
+        return None, None, text
+    end = text.find("\n---", 3)
+    if end == -1 or text[end + 4 : end + 5] not in ("", "\n"):
+        return None, "frontmatter has no closing '---' line", text
+    raw, body = text[4:end], text[end + 5 :]
+    try:
+        # _StringDateLoader subclasses SafeLoader, so tags like !!python/object are rejected.
+        data = yaml.load(raw, Loader=_StringDateLoader)
+    except (yaml.YAMLError, RecursionError) as exc:
+        return None, f"invalid YAML: {exc}".splitlines()[0], body
+    if data is None:
+        return {}, None, body
+    if not isinstance(data, dict):
+        return None, "frontmatter is not a key-value mapping", body
+    return data, None, body
+
+
+def _strip_code(text: str) -> str:
+    return _INLINE_CODE.sub("", _FENCED_CODE.sub("", text))
+
+
+def _extract_links(body: str) -> Iterator[str]:
+    text = _strip_code(body)
+    for match in _WIKILINK.finditer(text):
+        # In tables the alias pipe is escaped as `\|`, leaving a trailing backslash.
+        target = match.group(1).split("|", 1)[0].rstrip("\\")
+        target = re.split(r"[#^]", target, maxsplit=1)[0].strip()
+        if target:
+            yield target
+    for match in _MD_LINK.finditer(text):
+        target = unquote(match.group(1).split("#", 1)[0])
+        if target and ":" not in target:
+            yield target
+
+
+def _join(folder: str, name: str) -> str:
+    return name if folder == "." else f"{folder}/{name}"
