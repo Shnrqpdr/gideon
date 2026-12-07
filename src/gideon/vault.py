@@ -19,7 +19,13 @@ _H1 = re.compile(r"^# +(.+?)\s*#*\s*$", re.M)
 
 
 class _StringDateLoader(yaml.SafeLoader):
-    """YAML loader that keeps dates as the strings the user wrote."""
+    """Safe YAML loader that keeps dates as strings and refuses aliases."""
+
+    def compose_node(self, parent: yaml.Node | None, index: object) -> yaml.Node | None:
+        """Compose a node, refusing aliases, which can expand a tiny note into a huge object."""
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("aliases (*name) are not allowed in frontmatter")
+        return super().compose_node(parent, index)
 
 
 # Dates stay strings so they round-trip unchanged and serialize to JSON.
@@ -109,7 +115,12 @@ def list_files(root: Path, ignore: Iterable[str] = ()) -> list[str]:
             for name in subdirs
             if not name.startswith(".") and _join(rel_dir, name) not in ignored
         ]
-        found.extend(_join(rel_dir, name) for name in files if not name.startswith("."))
+        # Symlinked files could expose content from outside the vault.
+        found.extend(
+            _join(rel_dir, name)
+            for name in files
+            if not name.startswith(".") and not (directory / name).is_symlink()
+        )
     return sorted(found)
 
 
@@ -183,7 +194,7 @@ def _split_frontmatter(text: str) -> tuple[dict | None, str | None, str]:
     try:
         # _StringDateLoader subclasses SafeLoader, so tags like !!python/object are rejected.
         data = yaml.load(raw, Loader=_StringDateLoader)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, RecursionError) as exc:
         return None, f"invalid YAML: {exc}".splitlines()[0], body
     if data is None:
         return {}, None, body

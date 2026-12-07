@@ -1,3 +1,5 @@
+import pytest
+
 from gideon.vault import LinkResolver, iter_notes, list_files, parse_note
 
 
@@ -92,3 +94,29 @@ def test_ambiguous_name_prefers_note_in_same_folder():
     """With duplicate file names, the note next to the link wins, as in Obsidian."""
     resolver = LinkResolver(["a/beta.md", "x/beta.md"])
     assert resolver.resolve("beta", source="x/y.md") == "x/beta.md"
+
+
+def test_yaml_aliases_are_rejected():
+    """Aliases let a few bytes expand into a huge object; one note must not exhaust memory."""
+    note = parse_note("a.md", b"---\na: &x [1, 2]\nb: [*x, *x]\n---\n")
+    assert note.frontmatter is None
+    assert "aliases" in note.frontmatter_error
+
+
+def test_deeply_nested_yaml_is_reported_not_raised():
+    """Pathological nesting must not crash reading the whole vault."""
+    note = parse_note("a.md", b"---\nx: " + b"[" * 5000 + b"]" * 5000 + b"\n---\n")
+    assert note.frontmatter is None
+    assert note.frontmatter_error is not None
+
+
+def test_symlinked_files_are_skipped(make_vault, tmp_path):
+    """A symlink must not expose files from outside the vault."""
+    secret = tmp_path / "secret.md"
+    secret.write_text("private")
+    root = make_vault({"a.md": ""})
+    try:
+        (root / "leak.md").symlink_to(secret)
+    except OSError:
+        pytest.skip("this system does not allow creating symlinks")
+    assert list_files(root) == ["a.md"]
