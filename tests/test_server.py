@@ -61,6 +61,7 @@ async def test_created_note_is_readable_at_once(client):
             "folder": "ideas",
             "title": "Event Bus",
             "body": "Like [[queue]].",
+            "summary": "s",
             "frontmatter": {"title": "Event Bus", "type": "idea", "status": "seed"},
         },
     )
@@ -73,7 +74,8 @@ async def test_created_note_is_readable_at_once(client):
 async def test_refused_create_explains_the_fix(client):
     """Agents fix their call from the error message, so it must name the problem."""
     result = await client.call_tool(
-        "create_note", {"folder": "ideas", "title": "X", "body": "", "frontmatter": {"type": "y"}}
+        "create_note",
+        {"folder": "ideas", "title": "X", "body": "", "summary": "s", "frontmatter": {"type": "y"}},
     )
     assert result.is_error
     assert "expected 'idea'" in result.content[0].text
@@ -170,7 +172,8 @@ async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
     note = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
     (vault / "ideas/queue.md").write_text(NOTE.format(title="Queue", body="User edit."))
     result = await client.call_tool(
-        "update_note", {"path": "ideas/queue", "base_version": note["version"], "body": "Agent."}
+        "update_note",
+        {"path": "ideas/queue", "base_version": note["version"], "body": "Agent.", "summary": "s"},
     )
     assert result.is_error
     assert "changed since you read it" in result.content[0].text
@@ -182,7 +185,10 @@ async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
             "path": "ideas/queue",
             "base_version": fresh["version"],
             "append": "- done",
+            "summary": "Mark done.",
             "section": "Log",
         },
     )
     assert updated.structured_content["path"] == "ideas/queue.md"
+    overview = (await client.call_tool("vault_overview", {})).structured_content
+    assert overview["recent_writes"][-1].endswith("update | ideas/queue.md: Mark done.")

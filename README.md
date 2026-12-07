@@ -31,6 +31,7 @@ Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the fir
 - **Check** the vault against that schema: required frontmatter, allowed `type` and `status` per folder, file naming, broken links, orphan notes, near-duplicate tags, paragraphs broken mid-sentence.
 - **Create** notes that follow the schema: Gideon names the file and refuses a note that would break the rules. It never overwrites an existing file.
 - **Update** notes without losing your edits: an agent's change is written only if the note is still the version it read.
+- **Log** every write in `.gideon/log.md`, so you can see what agents changed and why.
 
 ```mermaid
 flowchart LR

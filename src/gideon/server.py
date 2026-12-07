@@ -16,7 +16,7 @@ from gideon.index import NoteSummary, SearchHit, VaultIndex
 from gideon.lint import lint_vault as run_lint
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, load_schema
 from gideon.vault import LinkResolver, list_files, parse_note
-from gideon.write import WriteError
+from gideon.write import WriteError, recent_writes
 from gideon.write import create_note as write_note
 from gideon.write import update_note as rewrite_note
 
@@ -53,6 +53,7 @@ class Overview(TypedDict):
     types: dict[str, int]
     statuses: dict[str, int]
     top_tags: dict[str, int]
+    recent_writes: list[str]
 
 
 class Link(TypedDict):
@@ -179,7 +180,8 @@ def create_server(root: Path) -> MCPServer:
     def vault_overview() -> Overview:
         """Describe the vault: its schema, and note counts per folder, type, status, and tag.
 
-        Call this first to learn how the vault is organized.
+        Call this first to learn how the vault is organized. `recent_writes` lists the last
+        notes agents created or updated, from `.gideon/log.md`.
         """
         stats = vault.fresh().stats()
         return Overview(
@@ -191,6 +193,7 @@ def create_server(root: Path) -> MCPServer:
             types=stats["type"],
             statuses=stats["status"],
             top_tags=dict(Counter(stats["tag"]).most_common(30)),
+            recent_writes=recent_writes(vault.root),
         )
 
     @mcp.tool(annotations=_READ_ONLY)
@@ -273,18 +276,21 @@ def create_server(root: Path) -> MCPServer:
         )
 
     @mcp.tool(annotations=_CREATES)
-    def create_note(folder: str, title: str, body: str, frontmatter: dict | None = None) -> Written:
+    def create_note(
+        folder: str, title: str, body: str, summary: str, frontmatter: dict | None = None
+    ) -> Written:
         """Create a note that follows the vault's schema; never overwrites a file.
 
         `folder` is a path from the vault root (`.` for the root); pick it from the schema
         in vault_overview. Gideon names the file from `title` by the folder's naming rule,
         and refuses, without writing, a note that breaks the folder's rule (required
         fields, `type`, `status`), links to notes that do not exist, or collides with an
-        existing file. Returns the new note's `path` and `version`.
+        existing file. `summary` is one line for the vault's write log saying why the note
+        was written. Returns the new note's `path` and `version`.
         """
         try:
             written = write_note(
-                vault.root, vault.require_schema(), folder, title, frontmatter or {}, body
+                vault.root, vault.require_schema(), folder, title, frontmatter or {}, body, summary
             )
         except WriteError as exc:
             raise ToolError(str(exc)) from exc
@@ -295,6 +301,7 @@ def create_server(root: Path) -> MCPServer:
     def update_note(
         path: str,
         base_version: str,
+        summary: str,
         body: str | None = None,
         append: str | None = None,
         section: str | None = None,
@@ -307,7 +314,8 @@ def create_server(root: Path) -> MCPServer:
         created if missing, or at the end of the note), and/or `frontmatter` (fields to
         set; null removes a field). If the note changed since you read it, nothing is
         written: read it again and redo the change. Updates that would add schema errors
-        are refused. Returns the note's `path` and new `version`.
+        are refused. `summary` is one line for the vault's write log saying what changed and
+        why. Returns the note's `path` and new `version`.
         """
         schema = vault.require_schema()
         rel = vault.note_path(path, list_files(vault.root, vault.ignore()))
@@ -317,6 +325,7 @@ def create_server(root: Path) -> MCPServer:
                 schema,
                 rel,
                 base_version,
+                summary,
                 body=body,
                 append=append,
                 section=section,

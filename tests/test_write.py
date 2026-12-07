@@ -1,11 +1,19 @@
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from gideon.lint import lint_vault
 from gideon.schema import load_schema
 from gideon.vault import parse_note
-from gideon.write import WriteError, create_note, update_note
+from gideon.write import (
+    LOG_PATH,
+    WriteError,
+    create_note,
+    log_write,
+    recent_writes,
+    update_note,
+)
 
 SCHEMA = """\
 version: 1
@@ -30,7 +38,7 @@ def vault(make_vault):
 
 
 def create(vault, folder="ideas", title="Cache Layer", frontmatter=IDEA, body="See [[queue]]."):
-    return create_note(vault, load_schema(vault), folder, title, frontmatter, body)
+    return create_note(vault, load_schema(vault), folder, title, frontmatter, body, "From a chat.")
 
 
 def test_created_note_passes_lint(vault):
@@ -122,7 +130,8 @@ def styled(vault):
 def update(vault, base=None, **changes):
     path = vault / "ideas/queue.md"
     base = base or parse_note("ideas/queue.md", path.read_bytes()).hash
-    written = update_note(vault, load_schema(vault), "ideas/queue.md", base, **changes)
+    summary = changes.pop("summary", "Tidy up.")
+    written = update_note(vault, load_schema(vault), "ideas/queue.md", base, summary, **changes)
     assert written.version == parse_note(written.path, path.read_bytes()).hash
     return path.read_text()
 
@@ -193,3 +202,32 @@ def test_existing_errors_do_not_block_unrelated_updates(vault):
 def test_ambiguous_updates_are_refused(styled, changes, message):
     with pytest.raises(WriteError, match=message):
         update(styled, **changes)
+
+
+def test_every_write_adds_one_log_entry(styled):
+    """Users read the log to see what agents changed, so each write must be there once."""
+    create(styled)
+    update(styled, append="- second", section="Log", summary="Log the\nsecond step.")
+    with pytest.raises(WriteError):
+        update(styled, base="0" * 64, body="x")
+    assert recent_writes(styled)[0].endswith("] create | ideas/cache-layer.md: From a chat.")
+    assert recent_writes(styled)[1].endswith("] update | ideas/queue.md: Log the second step.")
+    assert len(recent_writes(styled)) == 2
+
+
+def test_blank_summary_is_refused_before_writing(styled):
+    with pytest.raises(WriteError, match="summary is required"):
+        update(styled, body="x", summary="  ")
+    assert (styled / "ideas/queue.md").read_text() == STYLED
+
+
+def test_concurrent_log_writers_never_interleave(vault):
+    """Two servers on one vault must not corrupt each other's entries."""
+    with ThreadPoolExecutor(8) as pool:
+        for i in range(400):
+            pool.submit(log_write, vault, "update", f"n/{i}.md", "x" * 2000)
+    text = (vault / LOG_PATH).read_text()
+    entries = text.split("\n\n## ")
+    assert len(entries) == 400
+    assert len(recent_writes(vault, limit=1000)) >= 1
+    assert all(e.endswith("x" * 2000) for e in text.rstrip("\n").split("\n\n")[1::2])

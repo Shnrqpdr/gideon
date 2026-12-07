@@ -14,8 +14,11 @@ from gideon.lint import check_note
 from gideon.schema import Schema
 from gideon.vault import LinkResolver, in_folders, list_files, parse_note
 
+LOG_PATH = ".gideon/log.md"
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 _HAS_H1 = re.compile(r"^# ", re.M)
+_LOG_ENTRY = re.compile(r"^## (\[[^\]\n]+\] [^\n]+)\n\n([^\n]*)$", re.M)
+_LOG_TAIL_BYTES = 64 * 1024
 _UNSAFE_PART = re.compile(r'[<>:"|?*\x00-\x1f]|~\d|[. ]$')
 _HEADING = re.compile(r"^(#{1,6}) +(.+?)\s*#*\s*$")
 _LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
@@ -50,7 +53,13 @@ _Dumper.yaml_implicit_resolvers = {
 
 
 def create_note(
-    root: Path, schema: Schema, folder: str, title: str, frontmatter: dict, body: str
+    root: Path,
+    schema: Schema,
+    folder: str,
+    title: str,
+    frontmatter: dict,
+    body: str,
+    summary: str,
 ) -> Written:
     """Create a note named and checked by the folder's rule.
 
@@ -65,6 +74,7 @@ def create_note(
         title: The note's title.
         frontmatter: Frontmatter fields, written in the given order.
         body: Markdown text after the frontmatter.
+        summary: One line saying why the note was written, for the log.
 
     Returns:
         The path and version of the new note.
@@ -73,6 +83,7 @@ def create_note(
         WriteError: The folder is out of reach, the note would break the schema, or a file
             with that name exists. Nothing is written.
     """
+    summary = _one_line(summary)
     folder = _safe_folder(root, schema, folder)
     slug = _slugify(title)
     if not slug:
@@ -104,6 +115,7 @@ def create_note(
             handle.write(data)
     except FileExistsError:
         raise WriteError(f"a file already exists at '{rel}'") from None
+    log_write(root, "create", rel, summary)
     return Written(rel, parse_note(rel, data).hash)
 
 
@@ -112,6 +124,7 @@ def update_note(
     schema: Schema,
     rel: str,
     base_version: str,
+    summary: str,
     *,
     body: str | None = None,
     append: str | None = None,
@@ -128,6 +141,7 @@ def update_note(
         schema: The vault's schema.
         rel: Path of an existing note, relative to the root, as Gideon lists it.
         base_version: The `version` the caller read; the write happens only if it matches.
+        summary: One line saying what changed and why, for the log.
         body: Replaces the whole body.
         append: Text added at the end of `section`, or of the note when `section` is None.
         section: A heading, such as `Log` or `### Log`; created at the end if missing.
@@ -141,6 +155,7 @@ def update_note(
             update, or the result breaks a schema check the note passed before. Nothing is
             written.
     """
+    summary = _one_line(summary)
     if body is not None and append is not None:
         raise WriteError("give either body (to replace it) or append, not both")
     if section is not None and append is None:
@@ -180,7 +195,62 @@ def update_note(
     before = set(_errors(rel, old, schema, files))
     _refuse(rel, [p for p in _errors(rel, data, schema, files) if p not in before])
     _replace(path, data, base_version)
+    log_write(root, "update", rel, summary)
     return Written(rel, parse_note(rel, data).hash)
+
+
+def log_write(root: Path, action: str, rel: str, summary: str) -> None:
+    """Append one entry to the vault's write log, safely across processes.
+
+    Args:
+        root: The vault root.
+        action: What happened, such as `create` or `update`.
+        rel: The note written.
+        summary: One line from the agent.
+    """
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    entry = f"## [{stamp}] {action} | {rel}\n\n{summary}\n\n".encode()
+    path = root / LOG_PATH
+    path.parent.mkdir(exist_ok=True)
+    with path.open("ab") as log:
+        # The lock serializes writers, so entries from two servers never interleave.
+        if os.name == "nt":
+            import msvcrt
+
+            log.seek(0)
+            msvcrt.locking(log.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                log.write(entry)
+                log.flush()
+            finally:
+                log.seek(0)
+                msvcrt.locking(log.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(log, fcntl.LOCK_EX)
+            log.write(entry)
+
+
+def recent_writes(root: Path, limit: int = 10) -> list[str]:
+    """Return the last entries of the write log, newest last.
+
+    Args:
+        root: The vault root.
+        limit: How many entries to return.
+
+    Returns:
+        Entries as `[YYYY-MM-DD HH:MM] action | path: summary`.
+    """
+    path = root / LOG_PATH
+    if not path.is_file():
+        return []
+    with path.open("rb") as log:
+        # Only the tail matters, and the log only grows.
+        log.seek(max(0, log.seek(0, os.SEEK_END) - _LOG_TAIL_BYTES))
+        tail = log.read().decode("utf-8", errors="replace")
+    entries = _LOG_ENTRY.findall(tail)
+    return [f"{head}: {summary}" for head, summary in entries[-limit:]]
 
 
 def render(frontmatter: dict, body: str) -> bytes:
@@ -338,6 +408,13 @@ def _safe_folder(root: Path, schema: Schema, folder: str) -> str:
 def _fold(path: str) -> str:
     """Spell a path the way case-insensitive file systems compare it."""
     return unicodedata.normalize("NFC", path).casefold()
+
+
+def _one_line(summary: str) -> str:
+    line = " ".join(summary.split())
+    if not line:
+        raise WriteError("summary is required: one line saying what you wrote and why")
+    return line
 
 
 def _slugify(title: str) -> str:
