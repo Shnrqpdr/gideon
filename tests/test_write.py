@@ -68,6 +68,9 @@ def test_date_folder_names_the_file_by_date(vault):
         ("../outside", IDEA, "", "outside the vault"),
         (".gideon", IDEA, "", "hidden"),
         ("private", IDEA, "", "ignored"),
+        ("Private", IDEA, "", "ignored"),
+        ("private.", IDEA, "", "ignored"),
+        ("ideas/private ", IDEA, "", "ignored"),
     ],
 )
 def test_schema_violations_are_refused_without_writing(vault, folder, frontmatter, body, message):
