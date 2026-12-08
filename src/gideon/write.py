@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 from gideon.lint import check_note
-from gideon.schema import Schema
+from gideon.schema import SCHEMA_PATH, Schema, SchemaError, parse_schema
 from gideon.vault import LinkResolver, in_folders, link_spans, list_files, parse_note
 
 LOG_PATH = ".gideon/log.md"
@@ -353,6 +353,36 @@ def _spell(target: str, kind: str, dest: str, source: str, resolver: LinkResolve
     if "/" not in target and resolver.resolve(name, source) == dest:
         return name
     return stem
+
+
+def save_schema(root: Path, text: str, summary: str) -> None:
+    """Save a vault's first schema; an existing schema is never replaced.
+
+    Args:
+        root: The vault root.
+        text: The schema as YAML.
+        summary: One line saying why, for the log.
+
+    Raises:
+        WriteError: The text is not a valid schema, a schema exists, or `.gideon` is a
+            symlink. Nothing is written.
+    """
+    summary = _one_line(summary)
+    _log_path(root)
+    try:
+        parse_schema(text)
+    except SchemaError as exc:
+        raise WriteError(str(exc)) from exc
+    path = root / SCHEMA_PATH
+    path.parent.mkdir(exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8") as handle:
+            handle.write(text if text.endswith("\n") else text + "\n")
+    except FileExistsError:
+        raise WriteError(
+            f"{SCHEMA_PATH} already exists; Gideon does not replace it, the user edits it"
+        ) from None
+    log_write(root, "create", SCHEMA_PATH, summary)
 
 
 def log_write(root: Path, action: str, rel: str, summary: str) -> None:

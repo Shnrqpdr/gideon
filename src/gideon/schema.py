@@ -107,6 +107,30 @@ class Schema(BaseModel):
         return posixpath.basename(path) in self.entry_files
 
 
+def parse_schema(text: str) -> Schema:
+    """Read a schema from YAML text.
+
+    Args:
+        text: The content of a schema file.
+
+    Returns:
+        The schema.
+
+    Raises:
+        SchemaError: The text is not valid YAML or breaks the schema format.
+    """
+    try:
+        return Schema.model_validate(yaml.safe_load(text) or {})
+    except yaml.YAMLError as exc:
+        raise SchemaError(f"{SCHEMA_PATH} is not valid YAML: {exc}") from exc
+    except ValidationError as exc:
+        problems = "\n".join(
+            f"  {'.'.join(str(p) for p in err['loc']) or '(top level)'}: {err['msg']}"
+            for err in exc.errors()
+        )
+        raise SchemaError(f"{SCHEMA_PATH} has problems:\n{problems}") from exc
+
+
 def load_schema(root: Path) -> Schema | None:
     """Read the vault's schema file.
 
@@ -122,17 +146,7 @@ def load_schema(root: Path) -> Schema | None:
     path = root / SCHEMA_PATH
     if not path.is_file():
         return None
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return Schema.model_validate(data)
-    except yaml.YAMLError as exc:
-        raise SchemaError(f"{SCHEMA_PATH} is not valid YAML: {exc}") from exc
-    except ValidationError as exc:
-        problems = "\n".join(
-            f"  {'.'.join(str(p) for p in err['loc']) or '(top level)'}: {err['msg']}"
-            for err in exc.errors()
-        )
-        raise SchemaError(f"{SCHEMA_PATH} has problems:\n{problems}") from exc
+    return parse_schema(path.read_text(encoding="utf-8"))
 
 
 def dump_schema(schema: Schema) -> str:

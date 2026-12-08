@@ -1,6 +1,6 @@
 # MCP tools
 
-`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note`, `update_note`, `rename_note`, and `apply_fix` write, so clients ask before running them. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
+`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note`, `update_note`, `rename_note`, `apply_fix`, and `save_schema` write, so clients ask before running them. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
 
 | Tool | Use it to | Arguments | Returns |
 |---|---|---|---|
@@ -10,6 +10,8 @@
 | `read_note` | Open one note. | `path` from the vault root, with or without `.md` | Frontmatter, body, outgoing links with the file each one resolves to, backlinks, and `version` (a hash of the exact content). |
 | `lint_vault` | Check notes against the schema. | optional `folder` | Error and warning counts, counts per rule, and up to 200 findings, errors first. See [the rules](lint.md). |
 | `rename_note` | Rename or move a note without breaking links. | `path`, `new_path` from the vault root, `summary` | The note's new `path` and `version`. |
+| `infer_schema` | Describe the rules the vault already follows, to review with the user. Writes nothing. | none | The schema as YAML, as `gideon schema infer` prints it. |
+| `save_schema` | Save the vault's first schema, once the user approved it. | `schema` (YAML), `summary` | A confirmation. Refused when the YAML is not a valid schema or the vault already has one: Gideon never replaces your schema; you edit it. |
 | `list_fixes` | See proposed fixes for lint findings, each with a diff, before applying any. Writes nothing. | optional `folder`, `rule` (`tag-alias`, `tag-spelling`, `missing-type`, `hard-wrap`), `limit` (1–100, default 20) | The total and a count per fix kind, and up to `limit` fixes with `path`, `rule`, `version`, `description`, and `diff`. |
 | `apply_fix` | Apply one fix the user approved. | `path`, `rule`, `version` from `list_fixes` | The note's `path` and new `version`. |
 | `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`, `summary`; optional `frontmatter` | The new note's `path` and `version`. |
@@ -64,8 +66,9 @@ The log is only appended to, never rewritten, so you can read it to see what age
 
 ## Prompts
 
-Prompts are ready-made instructions that MCP clients offer as commands: in Claude Code, type `/` and pick `mcp__gideon__file_this`; in Claude Desktop, pick it from the attachment (+) menu.
+Prompts are ready-made instructions that MCP clients offer as commands: in Claude Code, type `/` and pick `mcp__gideon__file_this` or `mcp__gideon__adapt_vault`; in Claude Desktop, pick it from the attachment (+) menu.
 
 | Prompt | Use it to | Arguments |
 |---|---|---|
+| `adapt_vault` | Adopt Gideon on a vault you already have. The agent infers a schema and reviews it with you, saves it once you approve, then goes through lint findings and fixes in batches of at most 10, applying only what you approve. It writes nothing you have not seen. | none |
 | `file_this` | Save something into your notes. The agent reads the schema, looks for a note on the subject, and updates it, or creates a note in the folder whose rule fits, linking related notes. When more than one folder could fit, it asks you instead of guessing. | optional `subject`: the text to file; when empty, the agent files what you just discussed |

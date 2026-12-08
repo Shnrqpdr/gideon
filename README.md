@@ -137,7 +137,7 @@ Claude Desktop, Cursor, and other clients with a JSON config:
 }
 ```
 
-Then ask things like "what do my notes say about caching?" or "which notes break my vault's rules?".
+To adopt Gideon on a vault you already have, run the `adapt_vault` prompt (`/mcp__gideon__adapt_vault` in Claude Code): the agent proposes a schema, saves it when you approve, and walks you through the fixes. Then ask things like "what do my notes say about caching?" or "which notes break my vault's rules?".
 
 ## Tools
 
