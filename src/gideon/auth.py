@@ -55,7 +55,8 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <title>Gideon: sign in</title></head>
 <body style="font-family: sans-serif; max-width: 26rem; margin: 4rem auto; padding: 0 1rem">
 <h1>Gideon</h1>
-<p><strong>{client}</strong> asks to access your vault.</p>
+<p><strong>{client}</strong> asks to access your vault.
+After you allow it, you go back to <strong>{target}</strong>.</p>
 <p style="color: #b00">{error}</p>
 <form method="post">
 <input type="hidden" name="request" value="{request}">
@@ -189,8 +190,13 @@ class VaultAuth:
         row = self._db.execute("SELECT info FROM clients WHERE id = ?", (pending[1],)).fetchone()
         if row and (name := json.loads(row[0]).get("client_name")):
             client = html.escape(name)
+        # Anyone can register a client under any name; the redirect host shows who gets in.
+        target = urlparse(str(pending[2].redirect_uri)).netloc or str(pending[2].redirect_uri)
         page = _LOGIN_HTML.format(
-            client=client, error=html.escape(error), request=html.escape(pending_id)
+            client=client,
+            target=html.escape(target),
+            error=html.escape(error),
+            request=html.escape(pending_id),
         )
         # The page asks for a password: never let another site frame it.
         headers = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"}

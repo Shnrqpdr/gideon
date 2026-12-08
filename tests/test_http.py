@@ -88,7 +88,7 @@ async def test_oauth_sign_in_with_pkce(http):
     login = urlparse(start.headers["location"])
     request = parse_qs(login.query)["request"][0]
     page = await http.get(login.path, params={"request": request})
-    assert "App" in page.text
+    assert "App" in page.text and "127.0.0.1:9999" in page.text
 
     wrong = await http.post(login.path, data={"request": request, "password": "nope"})
     assert wrong.status_code == 401
