@@ -241,18 +241,41 @@ def _strip_code(text: str) -> str:
 
 
 def _extract_links(body: str) -> Iterator[str]:
-    text = _strip_code(body)
-    for match in _WIKILINK.finditer(text):
+    for _, _, target, _ in link_spans(body):
+        yield target
+
+
+def link_spans(text: str) -> Iterator[tuple[int, int, str, str]]:
+    """Find the link targets in markdown text, outside code.
+
+    Args:
+        text: Markdown text.
+
+    Yields:
+        `(start, end, target, kind)` for each link: `text[start:end]` is the part to
+        replace to point the link elsewhere (without alias, heading, or `.md`-less
+        changes), `target` is as stored in `Note.links`, and `kind` is `wiki` or `md`.
+        Wikilinks come first, then markdown links.
+    """
+    # Blank out code with spaces of the same length, so offsets match the original text.
+    masked = _INLINE_CODE.sub(_blank, _FENCED_CODE.sub(_blank, text))
+    for match in _WIKILINK.finditer(masked):
+        start = match.start(1)
         # In tables the alias pipe is escaped as `\|`, leaving a trailing backslash.
-        target = match.group(1).split("|", 1)[0].rstrip("\\")
-        target = re.split(r"[#^]", target, maxsplit=1)[0].strip()
+        raw = re.match(r"[^#^|]*", match.group(1)).group(0).rstrip("\\")
+        target = raw.strip()
         if target:
-            yield target
-    for match in _MD_LINK.finditer(text):
-        target = unquote(match.group(1).split("#", 1)[0])
+            yield start, start + len(raw.rstrip()), target, "wiki"
+    for match in _MD_LINK.finditer(masked):
+        url = match.group(1).split("#", 1)[0]
+        target = unquote(url)
         # Skip URLs (scheme:...) and query-only links such as Google Docs tab anchors.
         if target and ":" not in target and not target.startswith("?"):
-            yield target
+            yield match.start(1), match.start(1) + len(url), target, "md"
+
+
+def _blank(match: re.Match) -> str:
+    return re.sub(r"[^\n]", " ", match.group(0))
 
 
 def _join(folder: str, name: str) -> str:

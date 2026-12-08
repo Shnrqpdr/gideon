@@ -12,7 +12,7 @@ from gideon.fix import FIX_RULES, apply_fix, propose_fixes
 from gideon.lint import RULES, lint_vault
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, infer_schema, load_schema
 from gideon.vault import iter_notes, parse_note
-from gideon.write import WriteError
+from gideon.write import WriteError, rename_note
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,6 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
     fix.add_argument("--apply", action="store_true", help="write the fixes")
     fix.add_argument("--rule", choices=list(FIX_RULES), help="only this kind of fix")
     fix.set_defaults(handler=_fix)
+
+    rename = commands.add_parser("rename", help="move or rename a note and update every link to it")
+    rename.add_argument("path", help="the note, from the vault root")
+    rename.add_argument("new_path", help="where it goes, from the vault root")
+    _add_vault_argument(rename)
+    rename.set_defaults(handler=_rename)
 
     serve = commands.add_parser("serve", help="run the MCP server over stdio")
     _add_vault_argument(serve)
@@ -154,6 +160,21 @@ def _fix(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(f"{len(fixes)} fixes proposed; run with --apply to write them\n")
     return 1 if failed else 0
+
+
+def _rename(args: argparse.Namespace) -> int:
+    schema = _load(args.vault)
+    if schema is None:
+        return 2
+    try:
+        written = rename_note(
+            args.vault, schema, args.path, args.new_path, "renamed with gideon rename"
+        )
+    except WriteError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    sys.stdout.write(f"{args.path} -> {written.path}\n")
+    return 0
 
 
 def _serve(args: argparse.Namespace) -> int:

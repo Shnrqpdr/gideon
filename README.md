@@ -32,6 +32,7 @@ Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the fir
 - **Fix** what lint finds when the fix is mechanical: aliased or misspelled tags, a missing `type`, hard-wrapped paragraphs. You see a diff before anything is written.
 - **Create** notes that follow the schema: Gideon names the file and refuses a note that would break the rules. It never overwrites an existing file.
 - **Update** notes without losing your edits: an agent's change is written only if the note is still the version it read.
+- **Rename** or move notes and rewrite every link to them, so nothing breaks.
 - **Log** every write in `.gideon/log.md`, so you can see what agents changed and why.
 
 ```mermaid
@@ -143,6 +144,7 @@ Then ask things like "what do my notes say about caching?" or "which notes break
 | `list_notes` | Notes by folder, type, status, or tag. |
 | `read_note` | One note with frontmatter, resolved links, backlinks, and a content hash. |
 | `lint_vault` | Schema problems, counted per rule. |
+| `create_note`, `update_note`, `rename_note` | Writes that follow the schema and never overwrite your edits or break links. |
 | `list_fixes`, `apply_fix` | Fixes for lint findings, as diffs, and a way to apply the ones you approve. |
 
 Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs show up within two seconds, and so do schema changes.
