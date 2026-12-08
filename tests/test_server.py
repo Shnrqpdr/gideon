@@ -57,6 +57,7 @@ async def test_only_write_tools_are_marked_as_writing(client):
         "read_memory",
         "list_sessions",
         "read_session",
+        "list_new_sources",
     }
 
 

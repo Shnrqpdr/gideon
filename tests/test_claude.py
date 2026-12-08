@@ -6,8 +6,9 @@ import pytest
 from mcp import Client
 
 from gideon import server
-from gideon.claude import find_memory, find_session, list_memories, list_sessions
+from gideon.claude import find_memory, find_session, ingested, list_memories, list_sessions
 from gideon.server import create_server
+from gideon.vault import parse_note
 
 MEMORY = "---\nname: {name}\ndescription: {description}\nmetadata:\n  type: project\n---\n{body}\n"
 
@@ -195,3 +196,61 @@ async def test_read_session_pages_messages(sessions_home, make_vault, tmp_path, 
         assert content["session"]["messages"] == 3
         missing = await client.call_tool("read_session", {"id": "claude-session:../x"})
         assert missing.is_error
+
+
+def test_ingested_keeps_the_most_messages_filed():
+    notes = [
+        parse_note("a.md", b"---\nsources: [claude-session:s1@1, 'claude-memory:p/m.md']\n---\n"),
+        parse_note("b.md", b"---\nsources: claude-session:s1@2\n---\n"),
+        parse_note("c.md", b"---\nsources: [claude-session:s2, 7]\n---\n"),
+        parse_note("d.md", b"no frontmatter"),
+    ]
+    assert ingested(notes) == {
+        "claude-session:s1": 2,
+        "claude-memory:p/m.md": float("inf"),
+        "claude-session:s2": float("inf"),
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_new_sources_leave_out_what_notes_cite(
+    sessions_home, make_vault, tmp_path, monkeypatch
+):
+    """Filing a source removes it from the listing, so ingesting twice adds no duplicates."""
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(server, "SYNC_INTERVAL_SECONDS", 0)
+    vault = make_vault({".gideon/schema.yaml": "version: 1\nfolders:\n  notes: {}\n"})
+    async with Client(create_server(vault, claude_homes=[sessions_home])) as client:
+
+        async def new() -> dict:
+            return (await client.call_tool("list_new_sources", {})).structured_content
+
+        before = await new()
+        assert len(before["memories"]) == 3
+        assert {s["id"]: s["from_message"] for s in before["sessions"]} == {
+            "claude-session:session": 0,
+            "claude-session:s1": 0,
+        }
+        sources = [
+            "claude-memory:-home-ana-beta/style.md",
+            "claude-session:s1@2",
+            "claude-session:session",
+        ]
+        created = await client.call_tool(
+            "create_note",
+            {
+                "folder": "notes",
+                "title": "Cache layer",
+                "body": "Use Redis.",
+                "summary": "filed a session",
+                "frontmatter": {"sources": sources},
+            },
+        )
+        assert not created.is_error
+        after = await new()
+        assert len(after["memories"]) == 2
+        # Only the third message of s1 is not filed yet.
+        assert [(s["id"], s["from_message"]) for s in after["sessions"]] == [
+            ("claude-session:s1", 2)
+        ]

@@ -12,11 +12,12 @@ unknown records and broken lines are skipped, never raised.
 import json
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from gideon.vault import parse_note
+from gideon.vault import Note, parse_note
 
 MEMORY_PREFIX = "claude-memory:"
 SESSION_PREFIX = "claude-session:"
@@ -169,6 +170,31 @@ def list_sessions(homes: list[Path], project: str | None = None) -> list[Session
 def find_session(homes: list[Path], session_id: str) -> Session | None:
     """Return the listed session with this id, or None."""
     return next((s for s in list_sessions(homes) if s.id == session_id), None)
+
+
+def ingested(notes: Iterable[Note]) -> dict[str, float]:
+    """Collect the sources notes cite in their frontmatter `sources` list.
+
+    A source is `claude-memory:<project>/<file>`, `claude-session:<id>`, or
+    `claude-session:<id>@<n>` for a session whose first `n` messages were filed.
+
+    Args:
+        notes: The vault's notes.
+
+    Returns:
+        For each cited source id, without `@<n>`, the most messages filed; infinity when
+        a note cites it without a count.
+    """
+    cited: dict[str, float] = {}
+    for note in notes:
+        sources = (note.frontmatter or {}).get("sources")
+        for source in sources if isinstance(sources, list) else [sources]:
+            if not isinstance(source, str):
+                continue
+            base, _, count = source.strip().partition("@")
+            filed = int(count) if count.isdigit() else float("inf")
+            cited[base] = max(cited.get(base, 0), filed)
+    return cited
 
 
 def _read_session(path: Path) -> Session | None:

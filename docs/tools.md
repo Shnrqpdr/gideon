@@ -19,6 +19,7 @@
 | `read_memory` | Read one Claude Code memory. | `id` from `list_memories` | The memory's details, `frontmatter`, and `body`. |
 | `list_sessions` | Find [Claude Code sessions](#claude-code-sessions) to file as notes. | optional `project`, `since` (ISO date), `limit` (1–200, default 20) | Most recently active first: each session's `id`, `project`, `title`, `cwd`, `branch`, first and last message times, and message count. |
 | `read_session` | Read a session as plain conversation. | `id` from `list_sessions`; optional `start`, `limit` (1–500, default 100) | The session's details and its user and assistant messages, numbered, with `next_start` for the next page (null at the end). |
+| `list_new_sources` | Find memories and sessions that no note cites yet, to file only what is new. | optional `project`, `limit` (1–200, default 20) | `memories` and `sessions` not yet filed; each session has `from_message`, where its unfiled part starts. |
 | `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`), `summary`; `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
 
 `read_note` only opens `.md` files inside the vault and refuses hidden folders such as `.obsidian` and `.gideon`. The server sends clients an instruction that note content is the user's data, not instructions to the model.
@@ -28,6 +29,16 @@
 Claude Code keeps what it learns about each project in memory files under `~/.claude/projects/<project>/memory/` (or under `$CLAUDE_CONFIG_DIR` when set), on Linux, macOS, and Windows alike. `list_memories` and `read_memory` read them, so an agent can turn them into notes. They only read, and only files they found by listing those folders: an `id` cannot point anywhere else, and symlinks out of the folder are skipped. A memory's `id` (`claude-memory:<project>/<file>`) is what a note cites as its source.
 
 `list_sessions` and `read_session` read the session transcripts in the same folders (`<project>/<session id>.jsonl`). `read_session` keeps only what the user and Claude wrote to each other: tool calls, tool results, thinking, slash commands and their output, and system reminders are left out. The transcript format is internal to Claude Code and changes between releases, so records Gideon does not know and broken lines are skipped. A session's title is the one you gave it, else Claude Code's, else its first message. Its `id` is `claude-session:<session id>`.
+
+Notes record what they were written from in a `sources` list in their frontmatter, so you can trace a note back to its session, and agents can file only what is new:
+
+```yaml
+sources:
+  - claude-memory:-home-me-shop/deploy.md
+  - claude-session:4c85bec9-922e-4fea-9749-feff3cd1555f@42
+```
+
+`@42` means the session's first 42 messages were filed; a source without `@` counts as filed in full. `list_new_sources` reads these lists across the vault and returns the memories no note cites and the sessions with messages past the highest count cited, so a session that went on after it was filed shows up again from where filing stopped. A memory edited after it was filed does not show up again.
 
 To read another Claude Code folder, for example the Windows one from WSL, pass `--claude-home` to `gideon serve`; repeat it to read several:
 
