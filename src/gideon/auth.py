@@ -75,6 +75,15 @@ def _stamp(password: str | None, salt: bytes) -> str:
     return f"{salt.hex()}:{digest.hex()}"
 
 
+def _display_target(uri: str) -> str:
+    """Return the scheme, host, and port of a redirect URI, as safe to show a user."""
+    url = urlparse(uri)
+    if not url.hostname:
+        return url.scheme + ":"  # an app's own scheme, such as cursor:
+    host = url.hostname.encode("idna").decode() if not url.hostname.isascii() else url.hostname
+    return f"{url.scheme}://{host}" + (f":{url.port}" if url.port else "")
+
+
 def hash_secret(secret: str) -> str:
     """Return the hex SHA-256 of a token, the only form in which tokens are stored."""
     return hashlib.sha256(secret.encode()).hexdigest()
@@ -138,6 +147,8 @@ class VaultAuth:
         """Store a client that registered itself, while OAuth sign-in is on."""
         if self._password_hash is None:
             raise RegistrationError("invalid_client_metadata", "OAuth sign-in is turned off")
+        if any(urlparse(str(uri)).username for uri in client_info.redirect_uris or []):
+            raise RegistrationError("invalid_redirect_uri", "redirect URIs cannot hold a user name")
         (count,) = self._db.execute("SELECT COUNT(*) FROM clients").fetchone()
         if count >= MAX_CLIENTS:
             raise RegistrationError("invalid_client_metadata", "too many registered clients")
@@ -209,7 +220,7 @@ class VaultAuth:
         if row and (name := json.loads(row[0]).get("client_name")):
             client = html.escape(name)
         # Anyone can register a client under any name; the redirect host shows who gets in.
-        target = urlparse(str(pending[2].redirect_uri)).netloc or str(pending[2].redirect_uri)
+        target = _display_target(str(pending[2].redirect_uri))
         page = _LOGIN_HTML.format(
             client=client,
             target=html.escape(target),
