@@ -34,12 +34,18 @@ jobs:
       - name: Check that the tag matches the package version
         run: test "${GITHUB_REF_NAME#v}" = "$(uv version --short)"
       - run: uv build
+      - name: Build the Claude Desktop bundle
+        # An .mcpb is a zip with manifest.json at its root; uv installs the dependencies on the user's machine.
+        run: |
+          cp mcpb/manifest.json manifest.json
+          zip -r "dist/gideon-${GITHUB_REF_NAME#v}.mcpb" manifest.json pyproject.toml uv.lock README.md LICENSE src -x '*__pycache__*'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: |
             dist/*.whl
             dist/*.tar.gz
+            dist/*.mcpb
 
   pypi:
     needs: build
@@ -53,7 +59,7 @@ jobs:
           name: dist
           path: dist
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv publish --trusted-publishing always
+      - run: uv publish --trusted-publishing always dist/*.whl dist/*.tar.gz
 
   publish:
     needs: pypi
