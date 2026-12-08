@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "gideon",
   "display_name": "Gideon",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Search, read, and write a markdown knowledge base (such as an Obsidian vault) that follows an explicit schema.",
   "author": { "name": "Shnrqpdr", "url": "https://github.com/Shnrqpdr" },
   "repository": { "type": "git", "url": "https://github.com/Shnrqpdr/gideon" },
