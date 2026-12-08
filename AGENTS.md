@@ -36,7 +36,7 @@ uv run pytest
 
 1. Bump `version` in `pyproject.toml` (and run `uv lock`) in a pull request, and merge it.
 2. Tag `main` and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/release.yml` runs the checks on Windows, macOS, and Linux, refuses a tag that differs from the package version, builds the wheel and sdist, and publishes a GitHub release with notes generated from the merged pull requests.
+3. `.github/workflows/release.yml` runs the checks on Windows, macOS, and Linux, refuses a tag that differs from the package version, builds the wheel and sdist, publishes them to PyPI as `gideon-kb` through trusted publishing (the `pypi` environment), and publishes a GitHub release with notes generated from the merged pull requests.
 
 ## Conventions
 
