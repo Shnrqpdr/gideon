@@ -8,9 +8,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from gideon import __version__
+from gideon.fix import FIX_RULES, apply_fix, propose_fixes
 from gideon.lint import RULES, lint_vault
-from gideon.schema import SCHEMA_PATH, SchemaError, dump_schema, infer_schema, load_schema
-from gideon.vault import iter_notes
+from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, infer_schema, load_schema
+from gideon.vault import iter_notes, parse_note
+from gideon.write import WriteError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,6 +41,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_vault_argument(lint)
     lint.add_argument("--format", choices=["text", "json"], default="text", help="output format")
     lint.set_defaults(handler=_lint)
+
+    fix = commands.add_parser(
+        "fix", help="show fixes for lint findings (dry run), or apply them with --apply"
+    )
+    _add_vault_argument(fix)
+    fix.add_argument("--apply", action="store_true", help="write the fixes")
+    fix.add_argument("--rule", choices=list(FIX_RULES), help="only this kind of fix")
+    fix.set_defaults(handler=_fix)
 
     serve = commands.add_parser("serve", help="run the MCP server over stdio")
     _add_vault_argument(serve)
@@ -87,16 +97,23 @@ def _schema_infer(args: argparse.Namespace) -> int:
     return 0
 
 
-def _lint(args: argparse.Namespace) -> int:
+def _load(vault: Path) -> Schema | None:
+    """Load the schema, printing why when it is missing or broken."""
     try:
-        schema = load_schema(args.vault)
+        schema = load_schema(vault)
     except SchemaError as exc:
         sys.stderr.write(f"{exc}\n")
-        return 2
+        return None
     if schema is None:
         sys.stderr.write(
-            f"no schema at {args.vault / SCHEMA_PATH}; create one with: gideon schema infer\n"
+            f"no schema at {vault / SCHEMA_PATH}; create one with: gideon schema infer\n"
         )
+    return schema
+
+
+def _lint(args: argparse.Namespace) -> int:
+    schema = _load(args.vault)
+    if schema is None:
         return 2
     findings = lint_vault(args.vault, schema)
     if args.format == "json":
@@ -112,6 +129,31 @@ def _lint(args: argparse.Namespace) -> int:
         errors = sum(f.severity == "error" for f in findings)
         sys.stdout.write(f"{errors} errors, {len(findings) - errors} warnings\n")
     return 1 if any(f.severity == "error" for f in findings) else 0
+
+
+def _fix(args: argparse.Namespace) -> int:
+    schema = _load(args.vault)
+    if schema is None:
+        return 2
+    fixes = [f for f in propose_fixes(args.vault, schema) if args.rule in (None, f.rule)]
+    failed = 0
+    for fix in fixes:
+        sys.stdout.write(f"{fix.path} [{fix.rule}] {fix.description}\n")
+        if not args.apply:
+            sys.stdout.write(fix.diff + "\n")
+            continue
+        # An earlier fix may have changed this note, so apply to its current version.
+        version = parse_note(fix.path, (args.vault / fix.path).read_bytes()).hash
+        try:
+            apply_fix(args.vault, schema, fix.path, fix.rule, version)
+        except WriteError as exc:
+            failed += 1
+            sys.stdout.write(f"  not applied: {exc}\n")
+    if args.apply:
+        sys.stdout.write(f"{len(fixes) - failed} fixes applied, {failed} failed\n")
+    else:
+        sys.stdout.write(f"{len(fixes)} fixes proposed; run with --apply to write them\n")
+    return 1 if failed else 0
 
 
 def _serve(args: argparse.Namespace) -> int:

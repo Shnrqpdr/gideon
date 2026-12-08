@@ -29,6 +29,7 @@ Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the fir
 - **Read** a note with its frontmatter, the files its links point to, and the notes that link back to it.
 - **Describe** your vault's existing conventions as a schema you can review and edit.
 - **Check** the vault against that schema: required frontmatter, allowed `type` and `status` per folder, file naming, broken links, orphan notes, near-duplicate tags, paragraphs broken mid-sentence.
+- **Fix** what lint finds when the fix is mechanical: aliased or misspelled tags, a missing `type`, hard-wrapped paragraphs. You see a diff before anything is written.
 - **Create** notes that follow the schema: Gideon names the file and refuses a note that would break the rules. It never overwrites an existing file.
 - **Update** notes without losing your edits: an agent's change is written only if the note is still the version it read.
 - **Log** every write in `.gideon/log.md`, so you can see what agents changed and why.
@@ -108,7 +109,7 @@ orphan (warning, 3)
 1 errors, 4 warnings
 ```
 
-[Checking a vault](docs/lint.md) lists every rule.
+[Checking a vault](docs/lint.md) lists every rule. `gideon fix --vault ~/notes` shows the fixes it can make as diffs, and `--apply` writes them.
 
 ### 3. Connect your AI client
 
@@ -142,6 +143,7 @@ Then ask things like "what do my notes say about caching?" or "which notes break
 | `list_notes` | Notes by folder, type, status, or tag. |
 | `read_note` | One note with frontmatter, resolved links, backlinks, and a content hash. |
 | `lint_vault` | Schema problems, counted per rule. |
+| `list_fixes`, `apply_fix` | Fixes for lint findings, as diffs, and a way to apply the ones you approve. |
 
 Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs show up within two seconds, and so do schema changes.
 

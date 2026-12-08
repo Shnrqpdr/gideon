@@ -172,6 +172,44 @@ def update_note(
             f"'{rel}' changed since you read it (current version {note.hash}); read it again "
             "and redo the update on the new content"
         )
+    data = updated_bytes(
+        rel, old, body=body, append=append, section=section, frontmatter=frontmatter
+    )
+
+    files = list_files(root, schema.ignore)
+    before = set(_errors(rel, old, schema, files))
+    _refuse(rel, [p for p in _errors(rel, data, schema, files) if p not in before])
+    _replace(path, data, base_version)
+    log_write(root, "update", rel, summary)
+    return Written(rel, parse_note(rel, data).hash)
+
+
+def updated_bytes(
+    rel: str,
+    old: bytes,
+    *,
+    body: str | None = None,
+    append: str | None = None,
+    section: str | None = None,
+    frontmatter: dict | None = None,
+) -> bytes:
+    """Compute a note's new bytes for an update, without checks against the schema.
+
+    Args:
+        rel: Path of the note, for error messages.
+        old: The note's current bytes.
+        body: Replaces the whole body.
+        append: Text added at the end of `section`, or of the note.
+        section: A heading to append under.
+        frontmatter: Fields to set; a None value removes the field.
+
+    Returns:
+        The new bytes, keeping line endings and byte order mark.
+
+    Raises:
+        WriteError: The note is not UTF-8, or its frontmatter cannot be patched.
+    """
+    note = parse_note(rel, old)
     if frontmatter and note.frontmatter_error:
         raise WriteError(
             f"cannot patch the frontmatter of '{rel}': {note.frontmatter_error}; "
@@ -191,14 +229,7 @@ def update_note(
         new_body = _append(new_body, append, section)
     if new_body and not new_body.endswith("\n"):
         new_body += "\n"
-    data = (bom + (header + new_body).replace("\n", newline)).encode()
-
-    files = list_files(root, schema.ignore)
-    before = set(_errors(rel, old, schema, files))
-    _refuse(rel, [p for p in _errors(rel, data, schema, files) if p not in before])
-    _replace(path, data, base_version)
-    log_write(root, "update", rel, summary)
-    return Written(rel, parse_note(rel, data).hash)
+    return (bom + (header + new_body).replace("\n", newline)).encode()
 
 
 def log_write(root: Path, action: str, rel: str, summary: str) -> None:

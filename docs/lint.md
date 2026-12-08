@@ -38,3 +38,22 @@ The exit code is `0` with no errors, `1` when there is at least one error, and `
 | `hard-wrap` | warning | Paragraphs are broken across lines mid-sentence at least 3 times, which fragments text outside Obsidian's soft wrap. |
 
 Files in `raw` folders skip every rule: source material stays as it was imported. Entry files such as `README.md` skip the structure rules but are still checked for broken links and hard wraps. Turn a rule off with `disabled_rules` in the schema.
+
+## Fixing findings
+
+Some findings have a mechanical fix. `gideon fix` shows each one as a diff and writes nothing; add `--apply` to write them:
+
+```bash
+gideon fix --vault ~/notes                    # dry run: print the diffs
+gideon fix --vault ~/notes --apply            # write every fix
+gideon fix --vault ~/notes --rule hard-wrap   # only one kind
+```
+
+| Fix | Removes | What it changes |
+|---|---|---|
+| `tag-alias` | `tag-alias` | Replaces each tag listed in `tag_aliases` with the tag to use. |
+| `tag-spelling` | `similar-tags` | Gives tags that differ only in case, accents, or punctuation (`Infra`, `infra`) the spelling most notes use. Tags that only look alike are left to you: map them in `tag_aliases`. |
+| `missing-type` | `missing-field` | Sets `type` from the folder rule on notes that have none. |
+| `hard-wrap` | `hard-wrap` | Joins paragraphs broken mid-sentence back into one line each. |
+
+Fixes go through the same path as an agent's `update_note`: the note is written only if it has not changed since the fix was computed, other frontmatter lines keep their formatting, a fix that would add a schema error is refused, and every write is logged in `.gideon/log.md`. Agents get the same fixes through the `list_fixes` and `apply_fix` [tools](tools.md).

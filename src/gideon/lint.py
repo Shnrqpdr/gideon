@@ -90,7 +90,7 @@ def check_note(note: Note, schema: Schema) -> Iterator[Finding]:
     Yields:
         The note's findings, including rules the schema disables.
     """
-    if _count_hard_wraps(note.body) >= _HARD_WRAP_MIN_LINES:
+    if is_hard_wrapped(note.body):
         yield _finding(
             "hard-wrap",
             note.path,
@@ -176,7 +176,7 @@ def _check_similar_tags(notes: list[Note], schema: Schema) -> Iterator[Finding]:
 
 
 def _tags_look_alike(a: str, b: str) -> bool:
-    na, nb = _fold(a), _fold(b)
+    na, nb = fold_tag(a), fold_tag(b)
     if na == nb:
         return True
     if min(len(na), len(nb)) < _SIMILAR_TAG_MIN_LENGTH:
@@ -184,14 +184,41 @@ def _tags_look_alike(a: str, b: str) -> bool:
     return SequenceMatcher(None, na, nb).ratio() >= _SIMILAR_TAG_RATIO
 
 
-def _fold(tag: str) -> str:
+def fold_tag(tag: str) -> str:
+    """Spell a tag the way similar-tags compares it: case, accents, and punctuation dropped."""
     decomposed = unicodedata.normalize("NFKD", tag.casefold())
     return "".join(c for c in decomposed if c.isalnum())
 
 
-def _count_hard_wraps(body: str) -> int:
-    count, previous, in_code = 0, "", False
-    for line in body.splitlines():
+def is_hard_wrapped(body: str) -> bool:
+    """Tell whether lint reports a body as hard-wrapped."""
+    return len(_hard_wrap_joins(body.splitlines())) >= _HARD_WRAP_MIN_LINES
+
+
+def unwrap(body: str) -> str:
+    """Join the lines that lint reports as hard-wrapped back into their paragraphs.
+
+    Args:
+        body: Markdown text.
+
+    Returns:
+        The text with each wrapped paragraph on one line; everything else unchanged.
+    """
+    lines = body.split("\n")
+    joins = _hard_wrap_joins(lines)
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if i in joins:
+            out[-1] = out[-1].rstrip() + " " + line.strip()
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _hard_wrap_joins(lines: list[str]) -> set[int]:
+    """Return the indices of lines that continue the previous line's sentence."""
+    joins, previous, in_code = set(), "", False
+    for i, line in enumerate(lines):
         if line.lstrip().startswith(("```", "~~~")):
             in_code = not in_code
             previous = ""
@@ -205,6 +232,6 @@ def _count_hard_wraps(body: str) -> int:
             and is_continuation
             and not previous.rstrip().endswith((".", ":", ";", "!", "?"))
         ):
-            count += 1
+            joins.add(i)
         previous = line
-    return count
+    return joins

@@ -43,13 +43,14 @@ async def test_only_write_tools_are_marked_as_writing(client):
     """Clients may auto-approve read-only tools, so every tool that writes must say so."""
     tools = (await client.list_tools()).tools
     writers = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writers == {"create_note", "update_note"}
+    assert writers == {"create_note", "update_note", "apply_fix"}
     assert {t.name for t in tools} - writers == {
         "vault_overview",
         "search_notes",
         "list_notes",
         "read_note",
         "lint_vault",
+        "list_fixes",
     }
 
 
@@ -203,3 +204,16 @@ async def test_file_this_prompt_walks_through_the_write_tools(client):
     for step in ("vault_overview", "search_notes", "update_note", "create_note", "ask me"):
         assert step in text
     assert text.endswith("What to file:\nUse SQS for the queue.")
+
+
+async def test_list_and_apply_fix(client, vault):
+    """An agent can show a fix's diff, then apply exactly that fix."""
+    path = vault / "ideas/queue.md"
+    path.write_text(path.read_text().replace("type: idea\n", ""))
+    listed = (await client.call_tool("list_fixes", {})).structured_content
+    fix = next(f for f in listed["fixes"] if f["rule"] == "missing-type")
+    assert fix["path"] == "ideas/queue.md" and "+type: idea" in fix["diff"]
+    args = {k: fix[k] for k in ("path", "rule", "version")}
+    assert not (await client.call_tool("apply_fix", args)).is_error
+    assert "type: idea" in path.read_text()
+    assert (await client.call_tool("apply_fix", args)).is_error
