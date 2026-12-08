@@ -1,3 +1,4 @@
+import re
 import sys
 
 import pytest
@@ -43,7 +44,7 @@ async def test_only_write_tools_are_marked_as_writing(client):
     """Clients may auto-approve read-only tools, so every tool that writes must say so."""
     tools = (await client.list_tools()).tools
     writers = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writers == {"create_note", "update_note", "apply_fix", "rename_note"}
+    assert writers == {"create_note", "update_note", "apply_fix", "rename_note", "save_schema"}
     assert {t.name for t in tools} - writers == {
         "vault_overview",
         "search_notes",
@@ -51,6 +52,7 @@ async def test_only_write_tools_are_marked_as_writing(client):
         "read_note",
         "lint_vault",
         "list_fixes",
+        "infer_schema",
     }
 
 
@@ -198,7 +200,7 @@ async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
 async def test_file_this_prompt_walks_through_the_write_tools(client):
     """Clients offer the prompt as a command; it must lead to the real tools and ask on doubt."""
     prompts = (await client.list_prompts()).prompts
-    assert [p.name for p in prompts] == ["file_this"]
+    assert [p.name for p in prompts] == ["file_this", "adapt_vault"]
     result = await client.get_prompt("file_this", {"subject": "Use SQS for the queue."})
     text = result.messages[0].content.text
     for step in ("vault_overview", "search_notes", "update_note", "create_note", "ask me"):
@@ -228,3 +230,42 @@ async def test_rename_note_updates_links(client, vault):
         ).structured_content["version"],
     }
     assert "[[job-queue]]" in (vault / "ideas/cache-layer.md").read_text()
+
+
+MESSY = {
+    "ideas/cache.md": "---\ntype: idea\ntags: [infra]\n---\nSee [[queue]].\n",
+    "ideas/queue.md": "---\ntype: idea\ntags: [Infra]\n---\nThe queue that\nwe use for\njobs and\n"
+    "emails.\n",
+    "ideas/workers.md": "---\ntags: [infra]\n---\nWorkers read the [[queue]].\n",
+}
+
+
+async def test_adapt_vault_prompt_leads_a_messy_vault_to_no_errors(
+    make_vault, tmp_path, monkeypatch
+):
+    """Following the prompt's steps with the real tools must leave lint without errors."""
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(server, "SYNC_INTERVAL_SECONDS", 0)
+    vault = make_vault(MESSY)
+    async with Client(create_server(vault)) as client:
+        prompt = (await client.get_prompt("adapt_vault")).messages[0].content.text
+        tools = {t.name for t in (await client.list_tools()).tools}
+        steps = re.findall(r"\b([a-z]+_[a-z_]+)\b", prompt)
+        assert {"infer_schema", "save_schema", "list_fixes", "apply_fix"} <= set(steps)
+        assert {s for s in steps if s not in ("tag_aliases",)} <= tools
+        assert "write nothing until I approve" in prompt
+
+        inferred = (await client.call_tool("infer_schema", {})).content[0].text
+        assert not (vault / ".gideon").exists()
+        args = {"schema": inferred, "summary": "Approved by the user."}
+        assert not (await client.call_tool("save_schema", args)).is_error
+        assert (await client.call_tool("save_schema", args)).is_error
+        fixes = (await client.call_tool("list_fixes", {})).structured_content["fixes"]
+        assert {f["rule"] for f in fixes} == {"tag-spelling", "missing-type", "hard-wrap"}
+        for fix in fixes:
+            read = (await client.call_tool("read_note", {"path": fix["path"]})).structured_content
+            args = {"path": fix["path"], "rule": fix["rule"], "version": read["version"]}
+            assert not (await client.call_tool("apply_fix", args)).is_error
+        report = (await client.call_tool("lint_vault", {})).structured_content
+        assert report["errors"] == 0
+        assert "similar-tags" not in report["by_rule"] and "hard-wrap" not in report["by_rule"]
