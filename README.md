@@ -118,13 +118,15 @@ orphan (warning, 3)
 
 ### 3. Connect your AI client
 
+Claude Desktop: download `gideon-<version>.mcpb` from the [latest release](https://github.com/Shnrqpdr/gideon/releases/latest), double-click it, and pick your vault folder. No terminal needed.
+
 Claude Code:
 
 ```bash
 claude mcp add --scope user gideon -- uvx gideon-kb serve --vault /absolute/path/to/notes
 ```
 
-Claude Desktop, Cursor, and other clients with a JSON config:
+Cursor and other clients with a JSON config:
 
 ```json
 {
