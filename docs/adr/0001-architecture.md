@@ -20,7 +20,7 @@ Gideon is meant for non-developers too, so installation and configuration must b
 | Index | SQLite with FTS5, stored in the operating system's cache directory, one database per vault. The tokenizer ignores accents. | A SQLite file inside a synced folder (Obsidian Sync, iCloud, OneDrive) gets corrupted or duplicated. Ignoring accents matters for non-English vaults. |
 | LLM in the server | None. Gideon only runs deterministic operations: index, search, read, check, and (later) write. The client's model does classification and summarizing. | Users need no API key, and every Gideon result is reproducible. |
 | Changes to existing notes | Proposed first, applied only on request, and conditional on the version the agent read. | An agent must never overwrite an edit the user made in Obsidian in the meantime. |
-| Transport | stdio first. HTTP with authentication comes later, for remote clients. | Local use is the first target. |
+| Transport | stdio first. Since v0.6.0 also Streamable HTTP, read-only by default, behind a static token or OAuth 2.1. | Local use is the first target. |
 | Network | Gideon makes no network calls. | Vaults often hold private or work data. |
 | Language of the project | Code, tool descriptions, and docs in English. Each vault's content and schema stay in the user's language. | Reach, and models follow English tool descriptions best. |
 

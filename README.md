@@ -147,6 +147,8 @@ Other clients with a JSON config:
 }
 ```
 
+Clients that cannot start a local process, such as the Claude web and mobile apps, can reach the vault over HTTP with a token or OAuth sign-in: see [Remote access](docs/remote.md).
+
 To adopt Gideon on a vault you already have, run the `adapt_vault` prompt (`/mcp__gideon__adapt_vault` in Claude Code): the agent proposes a schema, saves it when you approve, and walks you through the fixes. Then ask things like "what do my notes say about caching?" or "which notes break my vault's rules?".
 
 ## Tools
@@ -166,7 +168,7 @@ Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs 
 ## Your data
 
 - Your notes stay plain markdown files. Gideon is never the only copy of anything.
-- Gideon calls no AI model and makes no network calls.
+- Gideon calls no AI model and makes no network calls. It listens on the network only when you run `gideon serve --http`, read-only and behind a token.
 - The search index lives in your user cache folder, readable only by you, never inside the vault. Synced folders and SQLite files don't mix.
 - Agents can only read `.md` files inside the vault. Hidden folders and the folders you list under `ignore` are out of reach.
 

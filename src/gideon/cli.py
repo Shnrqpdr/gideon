@@ -77,7 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--yes", action="store_true", help="write without asking")
     setup.set_defaults(handler=_setup)
 
-    serve = commands.add_parser("serve", help="run the MCP server over stdio")
+    serve = commands.add_parser("serve", help="run the MCP server over stdio or HTTP")
     _add_vault_argument(serve)
     serve.add_argument(
         "--claude-home",
@@ -86,6 +86,23 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="a Claude Code folder to read memories from; repeat for more "
         "(default: $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
+    serve.add_argument(
+        "--http",
+        metavar="HOST:PORT",
+        help="serve Streamable HTTP at /mcp instead of stdio; needs $GIDEON_TOKEN "
+        "(static bearer token) or $GIDEON_PASSWORD (OAuth sign-in), or both",
+    )
+    serve.add_argument(
+        "--public-url",
+        default=os.environ.get("GIDEON_PUBLIC_URL"),
+        help="the URL clients reach the HTTP server at, for OAuth "
+        "(default: $GIDEON_PUBLIC_URL, else http://HOST:PORT)",
+    )
+    serve.add_argument(
+        "--allow-writes",
+        action="store_true",
+        help="over HTTP, also offer the tools that write (stdio always offers them)",
     )
     serve.set_defaults(handler=_serve)
     return parser
@@ -243,5 +260,34 @@ def _setup(args: argparse.Namespace) -> int:
 def _serve(args: argparse.Namespace) -> int:
     from gideon.server import create_server  # the MCP SDK is only needed to serve
 
-    create_server(args.vault, args.claude_home).run()
+    if not args.http:
+        create_server(args.vault, args.claude_home).run()
+        return 0
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    from gideon.auth import VaultAuth
+
+    host, _, port = args.http.rpartition(":")
+    if not host or not port.isdigit():
+        sys.stderr.write("--http takes HOST:PORT, for example 127.0.0.1:8765\n")
+        return 2
+    try:
+        auth = VaultAuth(
+            args.vault,
+            args.public_url or f"http://{args.http}",
+            os.environ.get("GIDEON_TOKEN"),
+            os.environ.get("GIDEON_PASSWORD"),
+        )
+    except ValueError as exc:
+        sys.stderr.write(f"gideon: {exc}\n")
+        return 2
+    server = create_server(args.vault, args.claude_home, write=args.allow_writes, auth=auth)
+    # Every request needs a token, which a DNS-rebinding page cannot have; the Host check
+    # would only refuse requests that come through a reverse proxy.
+    server.run(
+        "streamable-http",
+        host=host.strip("[]"),
+        port=int(port),
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
     return 0

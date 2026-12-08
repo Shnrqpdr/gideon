@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import TypedDict
 
 from mcp.server import MCPServer
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from gideon import __version__
+from gideon.auth import LOGIN_PATH, VaultAuth
 from gideon.claude import (
     Memory,
     Session,
@@ -341,19 +343,44 @@ class _Vault:
         )
 
 
-def create_server(root: Path, claude_homes: list[Path] | None = None) -> MCPServer:
+def create_server(
+    root: Path,
+    claude_homes: list[Path] | None = None,
+    *,
+    write: bool = True,
+    auth: VaultAuth | None = None,
+) -> MCPServer:
     """Build the MCP server for one vault.
 
     Args:
         root: The vault root.
         claude_homes: Claude Code folders to read memories from; defaults to `~/.claude`.
+        write: Offer the tools and prompts that write; False leaves only reading.
+        auth: Require a bearer token over HTTP, and serve OAuth sign-in.
 
     Returns:
-        A server with the vault's tools; call `run()` to serve it over stdio.
+        A server with the vault's tools; call `run()` to serve it.
     """
     vault = _Vault(root)
     homes = claude_homes if claude_homes is not None else default_homes()
-    mcp = MCPServer("gideon", version=__version__, instructions=INSTRUCTIONS)
+    auth_options = {}
+    if auth is not None:
+        auth_options = {
+            "auth_server_provider": auth,
+            "auth": AuthSettings(
+                issuer_url=auth.public_url,
+                resource_server_url=f"{auth.public_url}/mcp",
+                validate_token_resource=False,
+                client_registration_options=ClientRegistrationOptions(enabled=True),
+                revocation_options=RevocationOptions(enabled=True),
+            ),
+        }
+    instructions = INSTRUCTIONS
+    if not write:
+        instructions += "\nThis server is read-only: the tools that write are turned off."
+    mcp = MCPServer("gideon", version=__version__, instructions=instructions, **auth_options)
+    if auth is not None:
+        mcp.custom_route(LOGIN_PATH, methods=["GET", "POST"])(auth.login)
 
     @mcp.tool(annotations=_READ_ONLY)
     def vault_overview() -> Overview:
@@ -712,6 +739,12 @@ def create_server(root: Path, claude_homes: list[Path] | None = None) -> MCPServ
             scope=f" (project {project} only)", args=f' with project "{project}"'
         )
 
+    if not write:
+        for tool in mcp._tool_manager.list_tools():
+            if not tool.annotations.read_only_hint:
+                mcp.remove_tool(tool.name)
+        # Every prompt asks the agent to write.
+        mcp._prompt_manager._prompts.clear()
     return mcp
 
 
