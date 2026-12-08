@@ -20,6 +20,7 @@ from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, load_sc
 from gideon.vault import LinkResolver, list_files, parse_note
 from gideon.write import WriteError, recent_writes
 from gideon.write import create_note as write_note
+from gideon.write import rename_note as move_note
 from gideon.write import update_note as rewrite_note
 
 # Re-scanning the vault on every call is slow on network or WSL-mounted drives.
@@ -375,6 +376,24 @@ def create_server(root: Path) -> MCPServer:
                 section=section,
                 frontmatter=frontmatter,
             )
+        except WriteError as exc:
+            raise ToolError(str(exc)) from exc
+        vault.changed()
+        return Written(path=written.path, version=written.version)
+
+    @mcp.tool(annotations=_EDITS)
+    def rename_note(path: str, new_path: str, summary: str) -> Written:
+        """Rename or move a note and rewrite every link to it, so no link breaks.
+
+        `new_path` is from the vault root, with or without `.md`. Wikilinks keep their
+        alias, heading, and embed form; markdown links stay relative. Refused, without
+        writing, when the target exists or breaks the schema (folder rule, file naming).
+        `summary` is one line for the write log. Returns the note's new `path` and `version`.
+        """
+        schema = vault.require_schema()
+        rel = vault.note_path(path, list_files(vault.root, vault.ignore()))
+        try:
+            written = move_note(vault.root, schema, rel, new_path, summary)
         except WriteError as exc:
             raise ToolError(str(exc)) from exc
         vault.changed()

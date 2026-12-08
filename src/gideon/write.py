@@ -12,7 +12,7 @@ import yaml
 
 from gideon.lint import check_note
 from gideon.schema import Schema
-from gideon.vault import LinkResolver, in_folders, list_files, parse_note
+from gideon.vault import LinkResolver, in_folders, link_spans, list_files, parse_note
 
 LOG_PATH = ".gideon/log.md"
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -22,6 +22,7 @@ _LOG_TAIL_BYTES = 64 * 1024
 _UNSAFE_PART = re.compile(r'[<>:"|?*\x00-\x1f]|~\d|[. ]$')
 _HEADING = re.compile(r"^(#{1,6}) +(.+?)\s*#*\s*$")
 _LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
+_FRONTMATTER = re.compile(r"\A\ufeff?---\r?\n.*?\r?\n---\r?\n", re.S)
 _TOP_KEY = re.compile(r"^([^\s#\-][^:]*?|'[^']*'|\"[^\"]*\"):(\s|$)")
 
 
@@ -230,6 +231,124 @@ def updated_bytes(
     if new_body and not new_body.endswith("\n"):
         new_body += "\n"
     return (bom + (header + new_body).replace("\n", newline)).encode()
+
+
+def rename_note(root: Path, schema: Schema, rel: str, new_rel: str, summary: str) -> Written:
+    """Move a note to a new path and rewrite every link that points to it.
+
+    Links keep their alias, heading, and embed form. Notes whose links change, and the
+    moved note's own relative links, are rewritten only where the target text changes.
+
+    Args:
+        root: The vault root.
+        schema: The vault's schema.
+        rel: Path of an existing note, as Gideon lists it.
+        new_rel: The new path from the vault root; `.md` is added when missing.
+        summary: One line saying why the note moved, for the log.
+
+    Returns:
+        The new path and version of the moved note.
+
+    Raises:
+        WriteError: The target exists, is out of reach, or breaks the schema, or a note
+            changed while renaming. Nothing is written when the checks fail.
+    """
+    summary = _one_line(summary)
+    _log_path(root)
+    new_rel = new_rel.strip().replace("\\", "/").strip("/")
+    if not new_rel.endswith(".md"):
+        new_rel += ".md"
+    folder = _safe_folder(root, schema, posixpath.dirname(new_rel))
+    new_rel = posixpath.join(folder, posixpath.basename(new_rel))
+    files = list_files(root, schema.ignore)
+    if rel not in files or not rel.endswith(".md"):
+        raise WriteError(f"no note at '{rel}'")
+    if new_rel.casefold() in {f.casefold() for f in files if f != rel}:
+        raise WriteError(f"a file already exists at '{new_rel}'; choose another path")
+    if new_rel == rel:
+        raise WriteError(f"'{rel}' is already at that path")
+    new_files = sorted(new_rel if f == rel else f for f in files)
+    old_resolver, new_resolver = LinkResolver(files), LinkResolver(new_files)
+
+    rewrites: dict[str, tuple[str, bytes, bytes]] = {}
+    for source in (f for f in files if f.endswith(".md")):
+        old = (root / source).read_bytes()
+        moved = source == rel
+        new_source = new_rel if moved else source
+        data = _relink(old, source, new_source, rel, new_rel, old_resolver, new_resolver)
+        if data != old or moved:
+            rewrites[source] = (new_source, old, data)
+
+    _, old, data = rewrites[rel]
+    before = set(_errors(rel, old, schema, files))
+    _refuse(new_rel, [p for p in _errors(new_rel, data, schema, new_files) if p not in before])
+
+    path, new_path = root / rel, root / new_rel
+    new_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with new_path.open("xb") as handle:
+            handle.write(data)
+    except FileExistsError:
+        raise WriteError(f"a file already exists at '{new_rel}'") from None
+    for source, (_, current, linked) in rewrites.items():
+        if source != rel:
+            _replace(root / source, linked, parse_note("", current).hash)
+            log_write(root, "update", source, f"links to {rel} now point to {new_rel}")
+    if parse_note("", path.read_bytes()).hash != parse_note("", old).hash:
+        raise WriteError(f"'{rel}' changed while renaming; '{new_rel}' has the old content")
+    path.unlink()
+    log_write(root, "rename", f"{rel} -> {new_rel}", summary)
+    return Written(new_rel, parse_note(new_rel, data).hash)
+
+
+def _relink(
+    data: bytes,
+    source: str,
+    new_source: str,
+    rel: str,
+    new_rel: str,
+    old_resolver: LinkResolver,
+    new_resolver: LinkResolver,
+) -> bytes:
+    """Rewrite the links of one note so they reach the same files after a rename."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    header = _FRONTMATTER.match(text)
+    offset = header.end() if header else 0
+    body = text[offset:]
+    out, last = [], 0
+    for start, end, target, kind in sorted(link_spans(body)):
+        old_dest = old_resolver.resolve(target, source)
+        if old_dest is None or rel not in (old_dest, source):
+            continue
+        dest = new_rel if old_dest == rel else old_dest
+        if kind == "md":
+            # Markdown links must stay true relative paths, which other editors follow.
+            still = posixpath.normpath(posixpath.join(posixpath.dirname(new_source), target))
+            if still.casefold() == dest.casefold():
+                continue
+        elif new_resolver.resolve(target, new_source) == dest:
+            continue
+        out += [body[last:start], _spell(target, kind, dest, new_source, new_resolver)]
+        last = end
+    if not out:
+        return data
+    return (text[:offset] + "".join(out) + body[last:]).encode()
+
+
+def _spell(target: str, kind: str, dest: str, source: str, resolver: LinkResolver) -> str:
+    """Spell a link target that resolves to `dest`, in the style of the original."""
+    keep_md = target.endswith(".md") or not dest.endswith(".md")
+    stem = dest if keep_md else dest.removesuffix(".md")
+    if kind == "md":
+        relative = posixpath.relpath(dest, posixpath.dirname(source) or ".")
+        return relative.replace(" ", "%20")
+    name = posixpath.basename(stem)
+    if "/" not in target and resolver.resolve(name, source) == dest:
+        return name
+    return stem
 
 
 def log_write(root: Path, action: str, rel: str, summary: str) -> None:

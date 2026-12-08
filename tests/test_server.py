@@ -43,7 +43,7 @@ async def test_only_write_tools_are_marked_as_writing(client):
     """Clients may auto-approve read-only tools, so every tool that writes must say so."""
     tools = (await client.list_tools()).tools
     writers = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writers == {"create_note", "update_note", "apply_fix"}
+    assert writers == {"create_note", "update_note", "apply_fix", "rename_note"}
     assert {t.name for t in tools} - writers == {
         "vault_overview",
         "search_notes",
@@ -217,3 +217,14 @@ async def test_list_and_apply_fix(client, vault):
     assert not (await client.call_tool("apply_fix", args)).is_error
     assert "type: idea" in path.read_text()
     assert (await client.call_tool("apply_fix", args)).is_error
+
+
+async def test_rename_note_updates_links(client, vault):
+    args = {"path": "ideas/queue", "new_path": "ideas/job-queue", "summary": "Clearer name."}
+    assert (await client.call_tool("rename_note", args)).structured_content == {
+        "path": "ideas/job-queue.md",
+        "version": (
+            await client.call_tool("read_note", {"path": "ideas/job-queue"})
+        ).structured_content["version"],
+    }
+    assert "[[job-queue]]" in (vault / "ideas/cache-layer.md").read_text()
