@@ -7,7 +7,7 @@ import pytest
 from mcp import Client
 from mcp.server.transport_security import TransportSecuritySettings
 
-from gideon.auth import VaultAuth
+from gideon.auth import VaultAuth, hash_secret
 from gideon.server import create_server
 
 pytestmark = pytest.mark.anyio
@@ -148,3 +148,20 @@ def test_refuses_plain_http_off_this_machine(vault):
     with pytest.raises(ValueError, match="https"):
         VaultAuth(vault, "http://example.org", TOKEN, None)
     VaultAuth(vault, "http://127.0.0.1:8765", TOKEN, None)
+
+
+async def test_a_restart_with_the_same_password_keeps_tokens(vault, tmp_path):
+    issued = VaultAuth(vault, URL, None, PASSWORD)._issue("client", [])
+    assert await VaultAuth(vault, URL, None, PASSWORD).verify_token(issued.access_token)
+    stored = b"".join(p.read_bytes() for p in (tmp_path / "cache").glob("*-auth.sqlite*"))
+    assert hash_secret(PASSWORD).encode() not in stored
+
+
+async def test_many_addresses_cannot_keep_guessing(vault):
+    auth = VaultAuth(vault, URL, None, PASSWORD)
+    auth._failures = {f"10.0.0.{i}": [9e18] * 9 for i in range(12)}
+    auth._pending["r"] = (9e18, "c", None)
+    app = create_server(vault, claude_homes=[], auth=auth).streamable_http_app()
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=URL) as c:
+        response = await c.post("/oauth/login", data={"request": "r", "password": PASSWORD})
+    assert response.status_code == 429

@@ -38,6 +38,7 @@ CODE_TTL = 300
 PENDING_TTL = 600
 MAX_CLIENTS = 500
 MAX_FAILURES = 10
+MAX_TOTAL_FAILURES = 100  # from all addresses, so many addresses cannot keep guessing
 FAILURE_WINDOW = 900
 STATIC_CLIENT = "static-token"
 
@@ -65,6 +66,13 @@ After you allow it, you go back to <strong>{target}</strong>.</p>
  autocomplete="current-password" style="width: 100%; margin: .5rem 0 1rem">
 <button type="submit">Allow access</button>
 </form></body></html>"""
+
+
+def _stamp(password: str | None, salt: bytes) -> str:
+    if not password:
+        return ""
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return f"{salt.hex()}:{digest.hex()}"
 
 
 def hash_secret(secret: str) -> str:
@@ -108,14 +116,18 @@ class VaultAuth:
         key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
         path = cache_dir() / f"{key}-auth.sqlite"
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.touch(mode=0o600)
+        path.chmod(0o600)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.executescript(_SCHEMA_SQL)
-        # A new password revokes every grant made with the old one.
-        stamp = self._password_hash or ""
+        # A new password revokes every grant made with the old one. The stamp is a salted
+        # scrypt, so the file does not make the password cheap to guess.
         row = self._db.execute("SELECT value FROM meta WHERE key = 'password'").fetchone()
-        if row is None or row[0] != stamp:
+        salt = bytes.fromhex(row[0].split(":")[0]) if row and ":" in row[0] else b""
+        if row is None or row[0] != _stamp(password, salt):
             self._db.execute("DELETE FROM tokens")
-            self._db.execute("INSERT OR REPLACE INTO meta VALUES ('password', ?)", (stamp,))
+            fresh = _stamp(password, secrets.token_bytes(16))
+            self._db.execute("INSERT OR REPLACE INTO meta VALUES ('password', ?)", (fresh,))
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         """Return a registered client, or None."""
@@ -158,8 +170,14 @@ class VaultAuth:
             return HTMLResponse("This sign-in request expired. Start again from the app.", 400)
         ip = request.client.host if request.client else ""
         now = time.time()
-        recent = [t for t in self._failures.get(ip, []) if t > now - FAILURE_WINDOW]
-        if len(recent) >= MAX_FAILURES:
+        self._failures = {
+            k: kept
+            for k, v in self._failures.items()
+            if (kept := [t for t in v if t > now - FAILURE_WINDOW])
+        }
+        recent = self._failures.get(ip, [])
+        total = sum(len(v) for v in self._failures.values())
+        if len(recent) >= MAX_FAILURES or total >= MAX_TOTAL_FAILURES:
             return HTMLResponse("Too many wrong passwords. Try again later.", 429)
         given = hash_secret(str(form.get("password", "")))
         if not hmac.compare_digest(given, self._password_hash or ""):

@@ -14,7 +14,7 @@ gideon serve --vault ~/notes --http 127.0.0.1:8765 --public-url https://notes.ex
 - The server is read-only: the tools that create, edit, rename, or fix notes, and the prompts that use them, are left out. `--allow-writes` adds them.
 - Off this machine, the public URL must be `https://`.
 - Access and refresh tokens are stored only as SHA-256 hashes, in the OS cache folder (`GIDEON_CACHE_DIR` overrides it). Access tokens last one hour. Refresh tokens last 30 days and work once.
-- Ten wrong passwords from one IP address lock that address out of the sign-in page for 15 minutes. Behind a proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address so Gideon sees the client's address.
+- Ten wrong passwords from one IP address, or a hundred from all of them, lock the sign-in page for 15 minutes. Behind a proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address so Gideon sees the client's address.
 - Changing `GIDEON_PASSWORD` revokes every OAuth grant on the next start.
 
 ## Authentication
