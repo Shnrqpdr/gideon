@@ -12,6 +12,22 @@ gideon schema infer --vault ~/notes > schema.yaml
 
 Review the result, adjust what is wrong, then move it to `~/notes/.gideon/schema.yaml`. Inference looks at habits shared by most notes: a folder where most notes have `type: idea` gets `type: idea` as its rule, and a field present in at least 80% of notes becomes required.
 
+## Start a new vault from a template
+
+No vault yet? `gideon init` writes a schema, its folders, and a short README that explains them:
+
+```bash
+gideon init ~/notes --template para
+```
+
+| Template | Use it when | Folders |
+|---|---|---|
+| `minimal` (default) | You want to start small and add rules as habits form. Notes need `tags`. | `notes/` (kebab-case names) |
+| `para` | You organize work and life by the PARA method. Notes need `tags`. | `inbox/` (no rules), `projects/` (`type: project`, `status` active, paused, or done), `areas/` (`type: area`), `resources/` (`type: resource`), `archive/` |
+| `llm-wiki` | An agent reads sources you collect and writes a linked wiki from them. Notes need `title`, `tags`, and `sources`. | `raw/` (sources as imported, exempt from rules), `wiki/` (kebab-case names); `index.md` at the root is an entry file |
+
+`gideon init` never overwrites an existing `.gideon/schema.yaml` or `README.md`, and keeps folders that exist. A fresh vault passes `gideon lint`. The schema is yours to edit from there.
+
 ## Format
 
 ```yaml

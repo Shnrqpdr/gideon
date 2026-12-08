@@ -27,7 +27,7 @@ Gideon writes the rules down as a schema (`.gideon/schema.yaml`), infers the fir
 
 - **Search** notes by words, ignoring case and accents, and filter by folder, type, status, or tag.
 - **Read** a note with its frontmatter, the files its links point to, and the notes that link back to it.
-- **Describe** your vault's existing conventions as a schema you can review and edit.
+- **Start** a new vault from a template, or **describe** your vault's existing conventions as a schema you can review and edit.
 - **Check** the vault against that schema: required frontmatter, allowed `type` and `status` per folder, file naming, broken links, orphan notes, near-duplicate tags, paragraphs broken mid-sentence.
 - **Fix** what lint finds when the fix is mechanical: aliased or misspelled tags, a missing `type`, hard-wrapped paragraphs. You see a diff before anything is written.
 - **Create** notes that follow the schema: Gideon names the file and refuses a note that would break the rules. It never overwrites an existing file.
@@ -62,6 +62,10 @@ alias gideon='uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon'
 ```
 
 ### 1. Describe your vault
+
+No vault yet? `gideon init ~/notes --template para` starts one; [the templates](docs/schema.md#start-a-new-vault-from-a-template) are `minimal`, `para`, and `llm-wiki`. Then skip to step 2.
+
+For a vault you already have:
 
 ```bash
 gideon schema infer --vault ~/notes

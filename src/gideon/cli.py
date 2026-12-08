@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gideon import __version__
 from gideon.fix import FIX_RULES, apply_fix, propose_fixes
+from gideon.init import TEMPLATES, InitError, init_vault
 from gideon.lint import RULES, lint_vault
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, infer_schema, load_schema
 from gideon.vault import iter_notes, parse_note
@@ -36,6 +37,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_vault_argument(infer)
     infer.set_defaults(handler=_schema_infer)
+
+    init = commands.add_parser(
+        "init", help="start a new vault: a schema, its folders, and a README from a template"
+    )
+    init.add_argument("path", type=Path, help="the vault folder; created when missing")
+    init.add_argument(
+        "--template",
+        choices=list(TEMPLATES),
+        default="minimal",
+        help="starting structure (default: minimal)",
+    )
+    init.set_defaults(handler=_init)
 
     lint = commands.add_parser("lint", help="check the vault against its schema")
     _add_vault_argument(lint)
@@ -76,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
     if not hasattr(args, "handler"):
         parser.print_help()
         return 0
+    if not hasattr(args, "vault"):
+        return args.handler(args)
     vault = args.vault
     if vault is None:
         parser.error("no vault given: pass --vault PATH or set GIDEON_VAULT")
@@ -115,6 +130,18 @@ def _load(vault: Path) -> Schema | None:
             f"no schema at {vault / SCHEMA_PATH}; create one with: gideon schema infer\n"
         )
     return schema
+
+
+def _init(args: argparse.Namespace) -> int:
+    try:
+        created = init_vault(args.path, args.template)
+    except InitError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    for rel in created:
+        sys.stdout.write(f"created {rel}\n")
+    sys.stdout.write(f"vault ready; check it with: gideon lint --vault {args.path}\n")
+    return 0
 
 
 def _lint(args: argparse.Namespace) -> int:
