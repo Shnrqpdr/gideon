@@ -23,6 +23,7 @@ uv run pytest
 | `src/gideon/fix.py` | Propose fixes for lint findings as diffs and apply them through `update_note`. |
 | `src/gideon/claude.py` | Read Claude Code memories and session transcripts, read-only, from listed files only. |
 | `src/gideon/setup.py` | Add Gideon to the MCP config of Claude Code, Claude Desktop, Cursor, and VS Code. |
+| `src/gideon/auth.py` | Static token and OAuth 2.1 sign-in for `gideon serve --http`; tokens stored hashed. |
 | `src/gideon/index.py` | SQLite FTS5 index in the OS cache folder: search, listing, backlinks. |
 | `src/gideon/server.py` | MCP server and its tools. |
 | `src/gideon/cli.py` | `gideon` command: `init`, `schema infer`, `lint`, `fix`, `rename`, `setup`, `serve`. |
