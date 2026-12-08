@@ -259,7 +259,11 @@ def rename_note(root: Path, schema: Schema, rel: str, new_rel: str, summary: str
     if not new_rel.endswith(".md"):
         new_rel += ".md"
     folder = _safe_folder(root, schema, posixpath.dirname(new_rel))
-    new_rel = posixpath.join(folder, posixpath.basename(new_rel))
+    name = posixpath.basename(new_rel)
+    # The same spellings that make a folder unsafe could hide the file or reach a stream.
+    if name.startswith(".") or _UNSAFE_PART.search(name.removesuffix(".md")):
+        raise WriteError(f"cannot rename to '{name}': the file would be hidden or unsafe")
+    new_rel = posixpath.join(folder, name)
     files = list_files(root, schema.ignore)
     if rel not in files or not rel.endswith(".md"):
         raise WriteError(f"no note at '{rel}'")
