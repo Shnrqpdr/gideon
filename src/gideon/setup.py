@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -97,10 +98,21 @@ def plan_setup(vault: Path, configs: dict[str, tuple[Path, str]]) -> list[Change
 def apply_setup(changes: list[Change]) -> None:
     """Write each changed config, replacing the file in one step.
 
+    The new file keeps the old one's permissions (configs can hold tokens), or 0600 when new,
+    and a symlinked config is updated at its target.
+
     Args:
         changes: The changes from `plan_setup`.
     """
     for change in changes:
-        tmp = change.path.with_name(change.path.name + ".gideon-tmp")
-        tmp.write_text(json.dumps(change.config, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        tmp.replace(change.path)
+        path = change.path.resolve()
+        mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                os.chmod(tmp, mode)
+                f.write(json.dumps(change.config, ensure_ascii=False, indent=2) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise

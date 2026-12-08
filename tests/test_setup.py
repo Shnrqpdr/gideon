@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -71,3 +72,13 @@ def test_setup_command_asks_before_writing(tmp_path, monkeypatch, capsys):
     assert main(["setup", "--vault", str(tmp_path), "--yes"]) == 0
     assert main(["setup", "--vault", str(tmp_path), "--yes"]) == 0
     assert "nothing to change" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_setup_keeps_config_permissions(tmp_path, clients):
+    code, _ = clients["Claude Code"]
+    code.write_text("{}")
+    code.chmod(0o600)
+    apply_setup(plan_setup(tmp_path, clients))
+    assert code.stat().st_mode & 0o777 == 0o600
+    assert clients["Cursor"][0].stat().st_mode & 0o777 == 0o600
