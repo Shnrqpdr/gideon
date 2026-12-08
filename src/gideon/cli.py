@@ -12,6 +12,7 @@ from gideon.fix import FIX_RULES, apply_fix, propose_fixes
 from gideon.init import TEMPLATES, InitError, init_vault
 from gideon.lint import RULES, lint_vault
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, infer_schema, load_schema
+from gideon.setup import SetupError, apply_setup, client_configs, plan_setup
 from gideon.vault import iter_notes, parse_note
 from gideon.write import WriteError, rename_note
 
@@ -68,6 +69,13 @@ def build_parser() -> argparse.ArgumentParser:
     rename.add_argument("new_path", help="where it goes, from the vault root")
     _add_vault_argument(rename)
     rename.set_defaults(handler=_rename)
+
+    setup = commands.add_parser(
+        "setup", help="add Gideon to Claude Code, Claude Desktop, Cursor, and VS Code"
+    )
+    _add_vault_argument(setup)
+    setup.add_argument("--yes", action="store_true", help="write without asking")
+    setup.set_defaults(handler=_setup)
 
     serve = commands.add_parser("serve", help="run the MCP server over stdio")
     _add_vault_argument(serve)
@@ -209,6 +217,26 @@ def _rename(args: argparse.Namespace) -> int:
         sys.stderr.write(f"{exc}\n")
         return 1
     sys.stdout.write(f"{args.path} -> {written.path}\n")
+    return 0
+
+
+def _setup(args: argparse.Namespace) -> int:
+    try:
+        changes = plan_setup(args.vault, client_configs())
+    except SetupError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    if not changes:
+        sys.stdout.write("nothing to change: every client found is already set up\n")
+        return 0
+    for change in changes:
+        entry = json.dumps(change.config[change.key]["gideon"], indent=2).replace("\n", "\n  ")
+        sys.stdout.write(f"{change.client}: {change.path}\n  gideon: {entry}\n")
+    if not args.yes and input("Write these changes? [y/N] ").strip().lower() not in ("y", "yes"):
+        sys.stdout.write("nothing written\n")
+        return 1
+    apply_setup(changes)
+    sys.stdout.write("done; restart the clients to load Gideon\n")
     return 0
 
 

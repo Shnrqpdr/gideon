@@ -120,13 +120,21 @@ orphan (warning, 3)
 
 Claude Desktop: download `gideon-<version>.mcpb` from the [latest release](https://github.com/Shnrqpdr/gideon/releases/latest), double-click it, and pick your vault folder. No terminal needed.
 
-Claude Code:
+Claude Code, Cursor, VS Code, and Claude Desktop in one step:
+
+```bash
+gideon setup --vault ~/notes
+```
+
+It finds which of these clients are installed, shows the `gideon` entry it will add to each config, and writes it when you confirm. Other servers in those configs are kept, and running it again changes nothing.
+
+Or by hand, for Claude Code:
 
 ```bash
 claude mcp add --scope user gideon -- uvx gideon-kb serve --vault /absolute/path/to/notes
 ```
 
-Cursor and other clients with a JSON config:
+Other clients with a JSON config:
 
 ```json
 {
