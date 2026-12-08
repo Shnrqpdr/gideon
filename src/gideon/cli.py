@@ -71,6 +71,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = commands.add_parser("serve", help="run the MCP server over stdio")
     _add_vault_argument(serve)
+    serve.add_argument(
+        "--claude-home",
+        action="append",
+        type=Path,
+        metavar="PATH",
+        help="a Claude Code folder to read memories from; repeat for more "
+        "(default: $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
     serve.set_defaults(handler=_serve)
     return parser
 
@@ -207,5 +215,5 @@ def _rename(args: argparse.Namespace) -> int:
 def _serve(args: argparse.Namespace) -> int:
     from gideon.server import create_server  # the MCP SDK is only needed to serve
 
-    create_server(args.vault).run()
+    create_server(args.vault, args.claude_home).run()
     return 0

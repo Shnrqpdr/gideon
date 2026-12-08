@@ -21,6 +21,7 @@ uv run pytest
 | `src/gideon/lint.py` | Check notes against the schema. |
 | `src/gideon/write.py` | Write notes: create them by the folder rule, update them only at the version read, rename them with their links, refuse what breaks the schema. |
 | `src/gideon/fix.py` | Propose fixes for lint findings as diffs and apply them through `update_note`. |
+| `src/gideon/claude.py` | Read Claude Code memories, read-only, from listed files only. |
 | `src/gideon/index.py` | SQLite FTS5 index in the OS cache folder: search, listing, backlinks. |
 | `src/gideon/server.py` | MCP server and its tools. |
 | `src/gideon/cli.py` | `gideon` command: `init`, `schema infer`, `lint`, `fix`, `rename`, `serve`. |

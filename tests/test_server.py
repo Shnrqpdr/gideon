@@ -36,7 +36,7 @@ def vault(make_vault, tmp_path, monkeypatch):
 
 @pytest.fixture
 async def client(vault):
-    async with Client(create_server(vault)) as connected:
+    async with Client(create_server(vault, claude_homes=[])) as connected:
         yield connected
 
 
@@ -53,6 +53,8 @@ async def test_only_write_tools_are_marked_as_writing(client):
         "lint_vault",
         "list_fixes",
         "infer_schema",
+        "list_memories",
+        "read_memory",
     }
 
 

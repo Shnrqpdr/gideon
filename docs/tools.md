@@ -15,9 +15,21 @@
 | `list_fixes` | See proposed fixes for lint findings, each with a diff, before applying any. Writes nothing. | optional `folder`, `rule` (`tag-alias`, `tag-spelling`, `missing-type`, `hard-wrap`), `limit` (1–100, default 20) | The total and a count per fix kind, and up to `limit` fixes with `path`, `rule`, `version`, `description`, and `diff`. |
 | `apply_fix` | Apply one fix the user approved. | `path`, `rule`, `version` from `list_fixes` | The note's `path` and new `version`. |
 | `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`, `summary`; optional `frontmatter` | The new note's `path` and `version`. |
+| `list_memories` | Find [Claude Code memories](#claude-code-sessions) to file as notes. | optional `project` | Each memory's `id`, `project`, `name`, `description`, `type`, and `modified` time. |
+| `read_memory` | Read one Claude Code memory. | `id` from `list_memories` | The memory's details, `frontmatter`, and `body`. |
 | `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`), `summary`; `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
 
 `read_note` only opens `.md` files inside the vault and refuses hidden folders such as `.obsidian` and `.gideon`. The server sends clients an instruction that note content is the user's data, not instructions to the model.
+
+## Claude Code sessions
+
+Claude Code keeps what it learns about each project in memory files under `~/.claude/projects/<project>/memory/` (or under `$CLAUDE_CONFIG_DIR` when set), on Linux, macOS, and Windows alike. `list_memories` and `read_memory` read them, so an agent can turn them into notes. They only read, and only files they found by listing those folders: an `id` cannot point anywhere else, and symlinks out of the folder are skipped. A memory's `id` (`claude-memory:<project>/<file>`) is what a note cites as its source.
+
+To read another Claude Code folder, for example the Windows one from WSL, pass `--claude-home` to `gideon serve`; repeat it to read several:
+
+```bash
+gideon serve --vault ~/notes --claude-home ~/.claude --claude-home "/mnt/c/Users/me/.claude"
+```
 
 ## Creating notes
 
