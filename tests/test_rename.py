@@ -85,6 +85,9 @@ def test_ambiguous_name_uses_the_full_path(vault):
         ("ideas/Bad Name", "file name"),
         (".gideon/x", "hidden"),
         ("../outside", "outside"),
+        ("ideas/.hidden", "hidden or unsafe"),
+        ("ideas/x:stream", "hidden or unsafe"),
+        ("ideas/name.", "hidden or unsafe"),
     ],
 )
 def test_bad_target_is_refused_without_writing(vault, new, error):
