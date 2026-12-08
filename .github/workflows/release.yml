@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v0.2.0 to test on every OS, build, and publish a GitHub release.
+# Push a tag such as v0.2.0 to test on every OS, build, publish to PyPI, and publish a GitHub release.
 # Actions are pinned to commit SHAs, and only the last job can write to the repository;
 # it runs no third-party action.
 on:
@@ -41,8 +41,22 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
 
-  publish:
+  pypi:
     needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # trusted publishing: no stored PyPI token
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv publish --trusted-publishing always
+
+  publish:
+    needs: pypi
     runs-on: ubuntu-latest
     permissions:
       contents: write

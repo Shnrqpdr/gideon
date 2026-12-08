@@ -45,10 +45,10 @@ flowchart LR
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python for you. Gideon runs straight from GitHub:
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python for you. Gideon is on PyPI as `gideon-kb`:
 
 ```bash
-uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon --version
+uvx gideon-kb --version
 ```
 
 ```
@@ -58,7 +58,7 @@ gideon 0.1.0
 To keep the commands below short, make an alias:
 
 ```bash
-alias gideon='uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon'
+alias gideon='uvx gideon-kb'
 ```
 
 ### 1. Describe your vault
@@ -121,7 +121,7 @@ orphan (warning, 3)
 Claude Code:
 
 ```bash
-claude mcp add --scope user gideon -- uvx --from git+https://github.com/Shnrqpdr/gideon@v0.1.0 gideon serve --vault /absolute/path/to/notes
+claude mcp add --scope user gideon -- uvx gideon-kb serve --vault /absolute/path/to/notes
 ```
 
 Claude Desktop, Cursor, and other clients with a JSON config:
@@ -131,7 +131,7 @@ Claude Desktop, Cursor, and other clients with a JSON config:
   "mcpServers": {
     "gideon": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Shnrqpdr/gideon@v0.1.0", "gideon", "serve", "--vault", "/absolute/path/to/notes"]
+      "args": ["gideon-kb", "serve", "--vault", "/absolute/path/to/notes"]
     }
   }
 }
