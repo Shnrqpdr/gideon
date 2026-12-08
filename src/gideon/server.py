@@ -12,6 +12,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from gideon import __version__
+from gideon.fix import apply_fix as run_fix
+from gideon.fix import propose_fixes
 from gideon.index import NoteSummary, SearchHit, VaultIndex
 from gideon.lint import lint_vault as run_lint
 from gideon.schema import SCHEMA_PATH, Schema, SchemaError, dump_schema, load_schema
@@ -124,6 +126,24 @@ class LintReport(TypedDict):
     by_rule: dict[str, int]
     findings: list[FindingOut]
     truncated: bool
+
+
+class FixOut(TypedDict):
+    """A proposed fix."""
+
+    path: str
+    rule: str
+    version: str
+    description: str
+    diff: str
+
+
+class FixList(TypedDict):
+    """Fixes for the vault's lint findings."""
+
+    total: int
+    by_rule: dict[str, int]
+    fixes: list[FixOut]
 
 
 class _Vault:
@@ -355,6 +375,44 @@ def create_server(root: Path) -> MCPServer:
                 section=section,
                 frontmatter=frontmatter,
             )
+        except WriteError as exc:
+            raise ToolError(str(exc)) from exc
+        vault.changed()
+        return Written(path=written.path, version=written.version)
+
+    @mcp.tool(annotations=_READ_ONLY)
+    def list_fixes(folder: str | None = None, rule: str | None = None, limit: int = 20) -> FixList:
+        """Propose changes that fix lint findings, each with a diff; writes nothing.
+
+        Fix kinds: `tag-alias` (replace tags the schema aliases), `tag-spelling` (use the
+        most common spelling of a tag), `missing-type` (set `type` from the folder rule),
+        and `hard-wrap` (join paragraphs broken mid-sentence). Filter by `folder` or
+        `rule`; `limit` is 1 to 100. Show the diffs to the user before applying them.
+        """
+        prefix = (folder or "").strip("/")
+        fixes = [
+            f
+            for f in propose_fixes(vault.root, vault.require_schema())
+            if rule in (None, f.rule) and (not prefix or f.path.startswith(prefix + "/"))
+        ]
+        limit = _clamp(limit, 100)
+        return FixList(
+            total=len(fixes),
+            by_rule=dict(Counter(f.rule for f in fixes)),
+            fixes=[FixOut(**asdict(f)) for f in fixes[:limit]],
+        )
+
+    @mcp.tool(annotations=_EDITS)
+    def apply_fix(path: str, rule: str, version: str) -> Written:
+        """Apply one fix from list_fixes, only if the note is still at that `version`.
+
+        Pass the fix's `path`, `rule`, and `version`. If the note changed, nothing is
+        written: list the fixes again. The write is logged in `.gideon/log.md`.
+        """
+        schema = vault.require_schema()
+        rel = vault.note_path(path, list_files(vault.root, vault.ignore()))
+        try:
+            written = run_fix(vault.root, schema, rel, rule, version)
         except WriteError as exc:
             raise ToolError(str(exc)) from exc
         vault.changed()

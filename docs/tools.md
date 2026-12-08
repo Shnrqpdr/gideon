@@ -1,6 +1,6 @@
 # MCP tools
 
-`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note` and `update_note` write, so clients ask before running them. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
+`gideon serve --vault PATH` runs an MCP server over stdio. The tools that only read are marked with `readOnlyHint`, so clients can allow them without asking each time; `create_note`, `update_note`, and `apply_fix` write, so clients ask before running them. Gideon re-reads files that changed at most every 2 seconds, so notes you edit in Obsidian show up without restarting the server; edits to `.gideon/schema.yaml` are picked up the same way.
 
 | Tool | Use it to | Arguments | Returns |
 |---|---|---|---|
@@ -9,6 +9,8 @@
 | `list_notes` | Browse by folder or frontmatter. | optional `type`, `status`, `tag`, `folder`, `limit` (1–500, default 100) | Notes sorted by path, with title, type, status, and tags. |
 | `read_note` | Open one note. | `path` from the vault root, with or without `.md` | Frontmatter, body, outgoing links with the file each one resolves to, backlinks, and `version` (a hash of the exact content). |
 | `lint_vault` | Check notes against the schema. | optional `folder` | Error and warning counts, counts per rule, and up to 200 findings, errors first. See [the rules](lint.md). |
+| `list_fixes` | See proposed fixes for lint findings, each with a diff, before applying any. Writes nothing. | optional `folder`, `rule` (`tag-alias`, `tag-spelling`, `missing-type`, `hard-wrap`), `limit` (1–100, default 20) | The total and a count per fix kind, and up to `limit` fixes with `path`, `rule`, `version`, `description`, and `diff`. |
+| `apply_fix` | Apply one fix the user approved. | `path`, `rule`, `version` from `list_fixes` | The note's `path` and new `version`. |
 | `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`, `summary`; optional `frontmatter` | The new note's `path` and `version`. |
 | `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`), `summary`; `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
 
@@ -31,6 +33,10 @@ One call can do one of these to the body, plus a frontmatter change:
 - `frontmatter` sets fields; `null` removes one. Only the lines of those fields change: other fields keep their order, comments, and style. New fields go at the end.
 
 The file keeps its line endings (Windows or Unix) and byte order mark, and is replaced in one step, so Obsidian never sees a half-written note. An update that would add a schema error the note did not have before is refused; errors the note already had do not block it.
+
+## Fixing notes
+
+`list_fixes` proposes the [mechanical fixes](lint.md#fixing-findings) for lint findings. `apply_fix` recomputes the fix on the note and writes it only if the note is still the `version` listed, with the same checks and log entry as `update_note`. Applying one fix changes the note's version, so list the fixes again before applying another to the same note.
 
 ## The write log
 

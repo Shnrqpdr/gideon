@@ -19,9 +19,10 @@ uv run pytest
 | `src/gideon/schema.py` | Load `.gideon/schema.yaml` and infer one from an existing vault. |
 | `src/gideon/lint.py` | Check notes against the schema. |
 | `src/gideon/write.py` | Write notes: create them by the folder rule, update them only at the version read, refuse what breaks the schema. |
+| `src/gideon/fix.py` | Propose fixes for lint findings as diffs and apply them through `update_note`. |
 | `src/gideon/index.py` | SQLite FTS5 index in the OS cache folder: search, listing, backlinks. |
 | `src/gideon/server.py` | MCP server and its tools. |
-| `src/gideon/cli.py` | `gideon` command: `schema infer`, `lint`, `serve`. |
+| `src/gideon/cli.py` | `gideon` command: `schema infer`, `lint`, `fix`, `serve`. |
 
 ## Workflow
 
