@@ -521,7 +521,7 @@ def _append(body: str, text: str, section: str | None) -> str:
         return "\n".join([*lines, "", text] if lines else [text]) + "\n"
     level = len(section) - len(section.lstrip("#")) or 2
     name = section.lstrip("#").strip()
-    # forge-simplicity: headings inside code blocks count, revisit when a vault trips on it
+    # hewg-simplicity: headings inside code blocks count, revisit when a vault trips on it
     start = next(
         (
             i
@@ -561,7 +561,7 @@ def _replace(path: Path, data: bytes, base_version: str) -> None:
     with tmp.open("xb") as handle:
         handle.write(data)
     try:
-        # forge-simplicity: an edit landing between this check and the rename is lost,
+        # hewg-simplicity: an edit landing between this check and the rename is lost,
         # revisit if users report it; the window is a few milliseconds.
         if parse_note("", path.read_bytes()).hash != base_version:
             raise WriteError(f"'{path.name}' changed while writing; read it again")

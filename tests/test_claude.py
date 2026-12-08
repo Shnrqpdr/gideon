@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import time
 
@@ -254,3 +255,44 @@ async def test_new_sources_leave_out_what_notes_cite(
         assert [(s["id"], s["from_message"]) for s in after["sessions"]] == [
             ("claude-session:s1", 2)
         ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_ingest_prompt_files_notes_that_pass_lint_and_cite_sources(
+    sessions_home, make_vault, tmp_path, monkeypatch
+):
+    """Following the prompt's steps with the real tools files each source once."""
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(server, "SYNC_INTERVAL_SECONDS", 0)
+    schema = "version: 1\nfolders:\n  notes: {type: note, naming: slug}\n"
+    vault = make_vault({".gideon/schema.yaml": schema})
+    async with Client(create_server(vault, claude_homes=[sessions_home])) as client:
+        prompt = await client.get_prompt("ingest_sessions", {"project": "-home-ana-alpha"})
+        text = prompt.messages[0].content.text
+        tools = {t.name for t in (await client.list_tools()).tools}
+        fields = {"from_message", "next_start"}
+        assert set(re.findall(r"\b([a-z]+_[a-z_]+)\b", text)) - fields <= tools
+        assert 'list_new_sources with project "-home-ana-alpha"' in text
+
+        new = await client.call_tool("list_new_sources", {"project": "-home-ana-alpha"})
+        session = new.structured_content["sessions"][0]
+        read = await client.call_tool(
+            "read_session", {"id": session["id"], "start": session["from_message"]}
+        )
+        filed = len(read.structured_content["messages"])
+        created = await client.call_tool(
+            "create_note",
+            {
+                "folder": "notes",
+                "title": "Cache layer",
+                "body": "## Decisions\n\n- Use Redis.\n",
+                "summary": "Filed a Claude Code session.",
+                "frontmatter": {"type": "note", "sources": [f"{session['id']}@{filed}"]},
+            },
+        )
+        assert not created.is_error
+        report = (await client.call_tool("lint_vault", {})).structured_content
+        assert report["errors"] == 0
+        again = await client.call_tool("list_new_sources", {"project": "-home-ana-alpha"})
+        assert again.structured_content["sessions"] == []

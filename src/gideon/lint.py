@@ -161,7 +161,7 @@ def _check_links_and_orphans(
 
 def _check_similar_tags(notes: list[Note], schema: Schema) -> Iterator[Finding]:
     counts = Counter(tag for n in notes if not schema.is_raw(n.path) for tag in n.tags)
-    # forge-simplicity: compares every pair of tags, revisit when a vault has thousands of tags
+    # hewg-simplicity: compares every pair of tags, revisit when a vault has thousands of tags
     for a, b in combinations(sorted(counts), 2):
         if a in schema.tag_aliases or b in schema.tag_aliases:
             continue

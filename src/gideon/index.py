@@ -115,7 +115,7 @@ class VaultIndex:
         Returns:
             How many notes were added or updated (`changed`) and removed (`removed`).
         """
-        # forge-simplicity: stats every file on each sync, revisit when vaults reach ~50k files
+        # hewg-simplicity: stats every file on each sync, revisit when vaults reach ~50k files
         files = list_files(self.root, self.ignore)
         notes = {p for p in files if p.endswith(".md")}
         known = {

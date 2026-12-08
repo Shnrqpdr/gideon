@@ -205,7 +205,7 @@ async def test_update_after_a_user_edit_reports_a_conflict(client, vault):
 async def test_file_this_prompt_walks_through_the_write_tools(client):
     """Clients offer the prompt as a command; it must lead to the real tools and ask on doubt."""
     prompts = (await client.list_prompts()).prompts
-    assert [p.name for p in prompts] == ["file_this", "adapt_vault"]
+    assert [p.name for p in prompts] == ["file_this", "adapt_vault", "ingest_sessions"]
     result = await client.get_prompt("file_this", {"subject": "Use SQS for the queue."})
     text = result.messages[0].content.text
     for step in ("vault_overview", "search_notes", "update_note", "create_note", "ask me"):

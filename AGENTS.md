@@ -40,11 +40,11 @@ uv run pytest
 
 ## Conventions
 
-- Code style, docstrings, and tests follow the forge standards `python-style`, `python-docstrings`, and `python-testing`.
+- Code style, docstrings, and tests follow the hewg standards `python-style`, `python-docstrings`, and `python-testing`.
 - Code, tool descriptions, and docs are in English.
 - The markdown files are the source of truth. Never add a feature that makes Gideon the only copy of user data.
 - Gideon makes no network calls and calls no LLM.
 
 ## Privacy
 
-This repository is public. Tests use small synthetic vaults built in `tmp_path`. Never commit content from a real vault, real session transcripts, or local paths. The `.forge/` folder is gitignored because plans and research there can quote a real vault.
+This repository is public. Tests use small synthetic vaults built in `tmp_path`. Never commit content from a real vault, real session transcripts, or local paths. The `.hewg/` folder is gitignored because plans and research there can quote a real vault.

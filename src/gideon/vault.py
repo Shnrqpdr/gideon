@@ -67,7 +67,7 @@ class Note:
     @property
     def tags(self) -> list[str]:
         """Return the frontmatter tags, without a leading `#`."""
-        # forge-simplicity: inline #tags are not read, revisit when a vault relies on them
+        # hewg-simplicity: inline #tags are not read, revisit when a vault relies on them
         raw = (self.frontmatter or {}).get("tags") or []
         if isinstance(raw, str):
             raw = raw.replace(",", " ").split()

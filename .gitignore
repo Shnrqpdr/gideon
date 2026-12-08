@@ -10,5 +10,5 @@ build/
 .pytest_cache/
 .ruff_cache/
 
-# Local forge workspace: plans and research reference private vault content
-.forge/
+# Local hewg workspace: plans and research reference private vault content
+.hewg/
