@@ -18,6 +18,7 @@ from gideon.claude import (
     default_homes,
     find_memory,
     find_session,
+    ingested,
     list_memories,
     list_sessions,
 )
@@ -33,7 +34,7 @@ from gideon.schema import (
     infer_schema,
     load_schema,
 )
-from gideon.vault import LinkResolver, list_files, parse_note
+from gideon.vault import LinkResolver, iter_notes, list_files, parse_note
 from gideon.write import WriteError, recent_writes, save_schema
 from gideon.write import create_note as write_note
 from gideon.write import rename_note as move_note
@@ -236,6 +237,19 @@ class SessionContent(TypedDict):
     session: SessionOut
     messages: list[MessageOut]
     next_start: int | None
+
+
+class NewSessionOut(SessionOut):
+    """A session with messages no note cites yet."""
+
+    from_message: int
+
+
+class NewSources(TypedDict):
+    """Memories and sessions not yet filed into the vault."""
+
+    memories: list[MemoryOut]
+    sessions: list[NewSessionOut]
 
 
 class _Vault:
@@ -614,6 +628,29 @@ def create_server(root: Path, claude_homes: list[Path] | None = None) -> MCPServ
                 for i, m in enumerate(session.messages[start:end], start)
             ],
             next_start=end if end < len(session.messages) else None,
+        )
+
+    @mcp.tool(annotations=_READ_ONLY)
+    def list_new_sources(project: str | None = None, limit: int = 20) -> NewSources:
+        """List memories and sessions that no note cites yet in its `sources` frontmatter.
+
+        Notes cite what they were written from in a `sources` list: a memory's or
+        session's `id`, or `<session id>@<n>` after filing its first `n` messages. A
+        session cited with a count shows up again once it has more messages;
+        `from_message` says where the unfiled part starts (pass it to read_session as
+        `start`). Narrow to one `project`; `limit` (1 to 200) caps each list.
+        """
+        vault.fresh()
+        cited = ingested(iter_notes(vault.root, vault.ignore()))
+        limit = _clamp(limit, 200)
+        memories = [m for m in list_memories(homes, project) if m.id not in cited]
+        sessions = []
+        for session in list_sessions(homes, project):
+            filed = cited.get(session.id, 0)
+            if filed < len(session.messages):
+                sessions.append(NewSessionOut(**_session_out(session), from_message=int(filed)))
+        return NewSources(
+            memories=[_memory_out(m) for m in memories[:limit]], sessions=sessions[:limit]
         )
 
     @mcp.prompt(title="File this into my notes")
