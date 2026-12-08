@@ -1,10 +1,12 @@
+import json
 import sys
+import time
 
 import pytest
 from mcp import Client
 
 from gideon import server
-from gideon.claude import find_memory, list_memories
+from gideon.claude import find_memory, find_session, list_memories, list_sessions
 from gideon.server import create_server
 
 MEMORY = "---\nname: {name}\ndescription: {description}\nmetadata:\n  type: project\n---\n{body}\n"
@@ -78,3 +80,118 @@ async def test_memory_tools_read_only_listed_files(home, make_vault, tmp_path, m
             "read_memory", {"id": "claude-memory:-home-ana-alpha/../../../secret.md"}
         )
         assert result.is_error
+
+
+def _line(record: dict) -> str:
+    return json.dumps(record) + "\n"
+
+
+def _msg(role: str, content, at: str, **extra) -> str:
+    return _line(
+        {
+            "type": role,
+            "timestamp": at,
+            "cwd": "/home/ana/alpha",
+            "gitBranch": "main",
+            "message": {"role": role, "content": content},
+            **extra,
+        }
+    )
+
+
+TRANSCRIPT = "".join(
+    [
+        _line({"type": "permission-mode", "permissionMode": "auto"}),
+        "{not json\n",
+        _line({"type": "some-future-record", "payload": [1, 2]}),
+        _line(["a", "list"]),
+        _msg("user", "<command-name>/clear</command-name>", "2026-01-01T09:00:00Z"),
+        _msg(
+            "user",
+            "Plan the cache layer.<system-reminder>hidden</system-reminder>",
+            "2026-01-01T10:00:00Z",
+        ),
+        _msg(
+            "assistant",
+            [
+                {"type": "thinking", "thinking": "private"},
+                {"type": "text", "text": "Use Redis."},
+                {"type": "tool_use", "name": "Bash", "input": {}},
+            ],
+            "2026-01-01T10:01:00Z",
+        ),
+        _msg("user", [{"type": "tool_result", "content": "ok"}], "2026-01-01T10:02:00Z"),
+        _msg("user", "meta", "2026-01-01T10:03:00Z", isMeta=True),
+        _msg(
+            "assistant",
+            [{"type": "text", "text": "side"}],
+            "2026-01-01T10:04:00Z",
+            isSidechain=True,
+        ),
+        _line({"type": "ai-title", "aiTitle": "Cache layer"}),
+        _msg("assistant", "Done.", "2026-01-01T11:00:00Z"),
+    ]
+)
+
+
+@pytest.fixture
+def sessions_home(home):
+    (home / "projects/-home-ana-alpha/s1.jsonl").write_text(TRANSCRIPT)
+    (home / "projects/-home-ana-alpha/empty.jsonl").write_text("garbage\n")
+    (home / "projects/-home-ana-beta/session.jsonl").write_text(
+        _msg("user", "Hello", "2026-02-01T08:00:00Z")
+        + _line({"type": "custom-title", "customTitle": "Mine"})
+    )
+    return home
+
+
+def test_session_reads_as_clean_text(sessions_home):
+    """Tool calls, thinking, meta, sidechains, commands, and broken lines are dropped."""
+    session = find_session([sessions_home], "claude-session:s1")
+    assert session is not None
+    assert [(m.role, m.text) for m in session.messages] == [
+        ("user", "Plan the cache layer."),
+        ("assistant", "Use Redis."),
+        ("assistant", "Done."),
+    ]
+    assert (session.title, session.cwd, session.branch) == (
+        "Cache layer",
+        "/home/ana/alpha",
+        "main",
+    )
+    assert (session.started, session.ended) == ("2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z")
+
+
+def test_sessions_are_listed_newest_first_without_empty_ones(sessions_home):
+    assert [s.title for s in list_sessions([sessions_home])] == ["Mine", "Cache layer"]
+    assert [s.id for s in list_sessions([sessions_home], "-home-ana-alpha")] == [
+        "claude-session:s1"
+    ]
+
+
+def test_large_transcript_reads_in_under_a_second(tmp_path):
+    folder = tmp_path / "projects" / "big"
+    folder.mkdir(parents=True)
+    filler = _line({"type": "tool-noise", "blob": "x" * 2000})
+    turn = _msg("user", "question " * 50, "2026-01-01T10:00:00Z") + filler * 3
+    (folder / "big.jsonl").write_text(turn * 1500)  # about 10 MB
+    began = time.perf_counter()
+    session = find_session([tmp_path], "claude-session:big")
+    assert time.perf_counter() - began < 1
+    assert session is not None and len(session.messages) == 1500
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_read_session_pages_messages(sessions_home, make_vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
+    async with Client(create_server(make_vault({}), claude_homes=[sessions_home])) as client:
+        listed = await client.call_tool("list_sessions", {"since": "2026-01-15"})
+        assert [s["title"] for s in listed.structured_content["result"]] == ["Mine"]
+        page = await client.call_tool("read_session", {"id": "claude-session:s1", "limit": 2})
+        content = page.structured_content
+        assert [m["index"] for m in content["messages"]] == [0, 1]
+        assert content["next_start"] == 2
+        assert content["session"]["messages"] == 3
+        missing = await client.call_tool("read_session", {"id": "claude-session:../x"})
+        assert missing.is_error

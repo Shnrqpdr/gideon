@@ -55,6 +55,8 @@ async def test_only_write_tools_are_marked_as_writing(client):
         "infer_schema",
         "list_memories",
         "read_memory",
+        "list_sessions",
+        "read_session",
     }
 
 
