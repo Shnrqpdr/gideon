@@ -7,7 +7,7 @@ import pytest
 from mcp import Client
 from mcp.server.transport_security import TransportSecuritySettings
 
-from gideon.auth import VaultAuth
+from gideon.auth import VaultAuth, hash_secret
 from gideon.server import create_server
 
 pytestmark = pytest.mark.anyio
@@ -88,7 +88,7 @@ async def test_oauth_sign_in_with_pkce(http):
     login = urlparse(start.headers["location"])
     request = parse_qs(login.query)["request"][0]
     page = await http.get(login.path, params={"request": request})
-    assert "App" in page.text and "127.0.0.1:9999" in page.text
+    assert "App" in page.text and "http://127.0.0.1:9999" in page.text
 
     wrong = await http.post(login.path, data={"request": request, "password": "nope"})
     assert wrong.status_code == 401
@@ -148,3 +148,33 @@ def test_refuses_plain_http_off_this_machine(vault):
     with pytest.raises(ValueError, match="https"):
         VaultAuth(vault, "http://example.org", TOKEN, None)
     VaultAuth(vault, "http://127.0.0.1:8765", TOKEN, None)
+
+
+async def test_a_restart_with_the_same_password_keeps_tokens(vault, tmp_path):
+    issued = VaultAuth(vault, URL, None, PASSWORD)._issue("client", [])
+    assert await VaultAuth(vault, URL, None, PASSWORD).verify_token(issued.access_token)
+    stored = b"".join(p.read_bytes() for p in (tmp_path / "cache").glob("*-auth.sqlite*"))
+    assert hash_secret(PASSWORD).encode() not in stored
+
+
+async def test_many_addresses_cannot_keep_guessing(vault):
+    auth = VaultAuth(vault, URL, None, PASSWORD)
+    auth._failures = {f"10.0.0.{i}": [9e18] * 9 for i in range(12)}
+    auth._pending["r"] = (9e18, "c", None)
+    app = create_server(vault, claude_homes=[], auth=auth).streamable_http_app()
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=URL) as c:
+        response = await c.post("/oauth/login", data={"request": "r", "password": PASSWORD})
+    assert response.status_code == 429
+
+
+async def test_refuses_redirect_uris_with_a_user_name(http):
+    body = {"redirect_uris": ["https://claude.ai@evil.example/cb"]}
+    assert (await http.post("/register", json=body)).status_code == 400
+
+
+def test_display_target_hides_paths_and_spells_out_hosts():
+    from gideon.auth import _display_target
+
+    assert _display_target("http://127.0.0.1:9999/cb?x=1") == "http://127.0.0.1:9999"
+    assert _display_target("https://bücher.example/cb") == "https://xn--bcher-kva.example"
+    assert _display_target("cursor://anysphere.cursor/cb") == "cursor://anysphere.cursor"
