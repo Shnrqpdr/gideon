@@ -93,9 +93,10 @@ The log is only appended to, never rewritten, so you can read it to see what age
 
 ## Prompts
 
-Prompts are ready-made instructions that MCP clients offer as commands: in Claude Code, type `/` and pick `mcp__gideon__file_this` or `mcp__gideon__adapt_vault`; in Claude Desktop, pick it from the attachment (+) menu.
+Prompts are ready-made instructions that MCP clients offer as commands: in Claude Code, type `/` and pick `mcp__gideon__file_this`, `mcp__gideon__adapt_vault`, or `mcp__gideon__ingest_sessions`; in Claude Desktop, pick it from the attachment (+) menu.
 
 | Prompt | Use it to | Arguments |
 |---|---|---|
 | `adapt_vault` | Adopt Gideon on a vault you already have. The agent infers a schema and reviews it with you, saves it once you approve, then goes through lint findings and fixes in batches of at most 10, applying only what you approve. It writes nothing you have not seen. | none |
+| `ingest_sessions` | Turn your new Claude Code sessions and memories into notes. The agent lists what no note cites yet, reads each source, summarizes it into decisions, findings, and open questions, and files that like `file_this`, adding each source to the note's `sources` list so it is not filed twice. It runs lint on what it wrote. | optional `project`: one Claude Code project folder; when empty, every project |
 | `file_this` | Save something into your notes. The agent reads the schema, looks for a note on the subject, and updates it, or creates a note in the folder whose rule fits, linking related notes. When more than one folder could fit, it asks you instead of guessing. | optional `subject`: the text to file; when empty, the agent files what you just discussed |
