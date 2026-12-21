@@ -16,6 +16,8 @@ _INLINE_CODE = re.compile(r"(`+)[^\n]+?\1")
 _WIKILINK = re.compile(r"!?\[\[([^\[\]]+?)\]\]")
 _MD_LINK = re.compile(r"!?\[[^\]]*\]\(<?([^)>\s]+)>?\)")
 _H1 = re.compile(r"^# +(.+?)\s*#*\s*$", re.M)
+# Obsidian tags start after whitespace or at a line start, so URL anchors and headings are skipped.
+_INLINE_TAG = re.compile(r"(?<!\S)#([\w/-]+)")
 
 
 class _StringDateLoader(yaml.SafeLoader):
@@ -66,8 +68,20 @@ class Note:
 
     @property
     def tags(self) -> list[str]:
+        """Return the frontmatter tags, then the inline `#tags` of the body, without repeats."""
+        return list(dict.fromkeys(self.frontmatter_tags + self.inline_tags))
+
+    @property
+    def inline_tags(self) -> list[str]:
+        """Return the `#tags` written in the body, outside code and links, without the `#`."""
+        masked = _WIKILINK.sub(_blank, _MD_LINK.sub(_blank, _strip_code(self.body)))
+        found = (m.group(1).rstrip("/") for m in _INLINE_TAG.finditer(masked))
+        # Obsidian needs a non-digit in a tag: `#2026` is not one.
+        return list(dict.fromkeys(t for t in found if re.search(r"[^\W\d]", t)))
+
+    @property
+    def frontmatter_tags(self) -> list[str]:
         """Return the frontmatter tags, without a leading `#`."""
-        # hewg-simplicity: inline #tags are not read, revisit when a vault relies on them
         raw = (self.frontmatter or {}).get("tags") or []
         if isinstance(raw, str):
             raw = raw.replace(",", " ").split()

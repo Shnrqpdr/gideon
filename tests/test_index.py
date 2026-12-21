@@ -123,3 +123,18 @@ def test_cache_folder_is_private(index_for, tmp_path):
     """The index holds every note's text; other users of the machine must not read it."""
     index_for(SAMPLE)
     assert (tmp_path / "cache").stat().st_mode & 0o077 == 0
+
+
+def test_tag_filter_finds_inline_tags(index_for):
+    index = index_for({"a.md": "Text about #redis here.\n", "b.md": "Redis without a tag.\n"})
+    assert [h["path"] for h in index.search("redis", tag="redis")] == ["a.md"]
+    assert index.stats()["tag"] == {"redis": 1}
+
+
+def test_index_from_an_older_version_is_rebuilt(index_for):
+    index = index_for({"a.md": "Text.\n"})
+    index._db.execute("PRAGMA user_version = 0")
+    index._db.commit()
+    reopened = VaultIndex(index.root)
+    assert reopened.sync() == {"changed": 1, "removed": 0}
+    reopened.close()

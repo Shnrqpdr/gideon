@@ -69,4 +69,6 @@ disabled_rules: [hard-wrap]
 
 In `raw` and `ignore`, a plain name such as `sources` matches a folder with that name at any depth; a path with a `/`, such as `archive/2019`, matches only that folder. Hidden folders such as `.obsidian` are always skipped.
 
+A note's tags are its frontmatter `tags` plus the `#tags` written in its body, as in Obsidian: `#tag` or `#nested/tag` after a space or at the start of a line, with at least one non-digit. Tags inside code, links, and URLs are not read. Search filters, lint, and the overview use both kinds.
+
 A misspelled key is an error, not something Gideon silently ignores: `stauts: [seed]` under a folder is reported as `folders.ideas.stauts: Extra inputs are not permitted`.

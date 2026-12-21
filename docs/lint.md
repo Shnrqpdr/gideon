@@ -56,4 +56,6 @@ gideon fix --vault ~/notes --rule hard-wrap   # only one kind
 | `missing-type` | `missing-field` | Sets `type` from the folder rule on notes that have none. |
 | `hard-wrap` | `hard-wrap` | Joins paragraphs broken mid-sentence back into one line each. |
 
+Tag fixes change only the frontmatter `tags`. Lint also reports inline `#tags` in the body, but you fix those by hand.
+
 Fixes go through the same path as an agent's `update_note`: the note is written only if it has not changed since the fix was computed, other frontmatter lines keep their formatting, a fix that would add a schema error is refused, and every write is logged in `.gideon/log.md`. Agents get the same fixes through the `list_fixes` and `apply_fix` [tools](tools.md).

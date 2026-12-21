@@ -140,12 +140,15 @@ def _change(
         mapping = schema.tag_aliases
     else:
         mapping = {
-            t: spellings.get(fold_tag(t), t) for t in note.tags if t not in schema.tag_aliases
+            t: spellings.get(fold_tag(t), t)
+            for t in note.frontmatter_tags
+            if t not in schema.tag_aliases
         }
-    renamed = {t: mapping[t] for t in note.tags if mapping.get(t, t) != t}
+    # Only frontmatter tags are rewritten: inline #tags stay as the user wrote them.
+    renamed = {t: mapping[t] for t in note.frontmatter_tags if mapping.get(t, t) != t}
     if not renamed:
         return None
-    tags = list(dict.fromkeys(mapping.get(t, t) for t in note.tags))
+    tags = list(dict.fromkeys(mapping.get(t, t) for t in note.frontmatter_tags))
     description = ", ".join(f"tag '{old}' to '{new}'" for old, new in renamed.items())
     return f"change {description}", {"frontmatter": {"tags": tags}}
 
