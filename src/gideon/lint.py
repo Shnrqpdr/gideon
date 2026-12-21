@@ -34,6 +34,7 @@ RULES: dict[str, Severity] = {
 _HARD_WRAP_MIN_LINES = 3
 _SIMILAR_TAG_RATIO = 0.85
 _SIMILAR_TAG_MIN_LENGTH = 5
+_SIMILAR_TAG_MAX_LENGTH = 64
 _NOT_PROSE = re.compile(r"^\s*(#|\||>|```|~~~|<!--|---|\$\$)")
 _LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
 
@@ -71,7 +72,8 @@ def lint_vault(root: Path, schema: Schema) -> list[Finding]:
     for note in notes:
         if not schema.is_raw(note.path):
             findings.extend(check_note(note, schema))
-    findings.extend(_check_similar_tags(notes, schema))
+    if "similar-tags" not in schema.disabled_rules:
+        findings.extend(_check_similar_tags(notes, schema))
     kept = [f for f in findings if f.rule not in schema.disabled_rules]
     return sorted(kept, key=lambda f: (f.path, list(RULES).index(f.rule), f.message))
 
@@ -167,7 +169,8 @@ def _check_similar_tags(notes: list[Note], schema: Schema) -> Iterator[Finding]:
     for tag in sorted(t for t in counts if t not in schema.tag_aliases):
         folded = fold_tag(tag)
         keys = {folded}
-        if len(folded) >= _SIMILAR_TAG_MIN_LENGTH:
+        # A long tag would make as many copies of itself as it has characters.
+        if _SIMILAR_TAG_MIN_LENGTH <= len(folded) <= _SIMILAR_TAG_MAX_LENGTH:
             keys.update(folded[:i] + folded[i + 1 :] for i in range(len(folded)))
         for key in keys:
             buckets[key].append(tag)

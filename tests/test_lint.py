@@ -159,3 +159,10 @@ def test_similar_tags_catch_one_edit_typos(make_vault, a, b, alike):
     vault = make_vault({"ideas/a.md": note.format(tag=a), "ideas/b.md": note.format(tag=b)})
     findings = [f for f in lint_vault(vault, SCHEMA) if f.rule == "similar-tags"]
     assert bool(findings) is alike
+
+
+def test_very_long_tags_are_compared_only_by_spelling(make_vault):
+    note = "---\ntitle: T\ntags: [{tag}]\ntype: idea\nstatus: seed\n---\n"
+    long = "x" * 100_000
+    vault = make_vault({"ideas/a.md": note.format(tag=long), "ideas/b.md": note.format(tag="y")})
+    assert not [f for f in lint_vault(vault, SCHEMA) if f.rule == "similar-tags"]
