@@ -13,6 +13,8 @@ from typing import TypedDict
 from gideon.vault import LinkResolver, list_files, parse_note
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
+# Bump when what is stored per note changes, so old caches are rebuilt from the files.
+_INDEX_VERSION = 1
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS notes (
     path TEXT PRIMARY KEY,
@@ -94,6 +96,11 @@ class VaultIndex:
             self._db = sqlite3.connect(path, timeout=10, check_same_thread=False)
             # WAL lets several MCP sessions read while one of them syncs.
             self._db.execute("PRAGMA journal_mode=WAL")
+            if self._db.execute("PRAGMA user_version").fetchone()[0] != _INDEX_VERSION:
+                self._db.executescript(
+                    "DROP TABLE IF EXISTS notes; DROP TABLE IF EXISTS notes_fts;"
+                    f" DROP TABLE IF EXISTS links; PRAGMA user_version = {_INDEX_VERSION};"
+                )
             self._db.executescript(_SCHEMA_SQL)
         except sqlite3.OperationalError as exc:
             if "fts5" in str(exc):

@@ -65,6 +65,19 @@ def test_tags_accept_list_or_string():
     assert parse_note("a.md", b"---\ntags: x, y z\n---\n").tags == ["x", "y", "z"]
 
 
+def test_inline_tags_are_read_after_frontmatter_tags():
+    body = (
+        "#start and (x) #mid, #nested/tag. #a #2026 #2026-plan\n"
+        "# Heading\n## Section #inhead\n"
+        "`#code` and\n```\n#fenced\n```\n"
+        "[[note#heading]] [l](other.md#anchor) [#text](x.md) https://site.com/#frag a#b\n"
+    )
+    note = parse_note("a.md", f"---\ntags: [a, b]\n---\n{body}".encode())
+    assert note.inline_tags == ["start", "mid", "nested/tag", "a", "2026-plan", "inhead"]
+    assert note.tags == ["a", "b", "start", "mid", "nested/tag", "2026-plan", "inhead"]
+    assert note.frontmatter_tags == ["a", "b"]
+
+
 def test_hidden_and_ignored_folders_are_skipped(make_vault):
     """Obsidian config, Gideon state, and ignored folders are not notes."""
     root = make_vault(

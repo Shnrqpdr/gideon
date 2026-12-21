@@ -102,3 +102,9 @@ def test_cli_apply_fixes_everything(vault, capsys):
     assert main(["fix", "--vault", str(vault), "--apply"]) == 0
     assert "4 fixes applied, 0 failed" in capsys.readouterr().out
     assert rules(vault) == {}
+
+
+def test_inline_tags_are_linted_but_never_moved_to_frontmatter(vault):
+    (vault / "ideas/inline.md").write_text("---\ntype: idea\ntags: [infra]\n---\nUses #k8s.\n")
+    assert "tag-alias" in finding_rules(vault, "ideas/inline.md")
+    assert "ideas/inline.md" not in rules(vault).values()
