@@ -22,9 +22,11 @@ Download Claude Desktop from [claude.ai/download](https://claude.ai/download), i
 4. Click **Install**.
 5. When asked for the **Vault folder**, choose your notes folder.
 
-Claude Desktop downloads what Gideon needs the first time, which can take a minute. Gideon then shows up in Claude Desktop's settings, under **Extensions**, switched on.
+Claude Desktop downloads what Gideon needs the first time, which can take a minute. Gideon then shows up in Claude Desktop's list of extensions, switched on. To see that list, open **Settings → Desktop app** and select **Manage** next to **Extensions** (in older versions: **Settings → Extensions**).
 
-> If double-clicking does nothing, open Claude Desktop, go to **Settings → Extensions**, and drag the `.mcpb` file into that window.
+> If double-clicking does nothing, open that list of extensions and drag the `.mcpb` file onto it.
+>
+> No **Extensions** anywhere in Settings? On a work or school account, your organization may have turned extensions off; ask whoever manages your Claude account.
 
 ## 3. Ask your first question
 
@@ -44,7 +46,11 @@ Claude searches your notes, reads the ones that match, and tells you which notes
 
 Gideon can keep your notes tidy: ideas in one folder, meeting notes named by date, every note with tags. It writes these rules in a file inside your vault, `.gideon/schema.yaml`. You never have to edit it by hand.
 
-In a new chat, open the **+** menu next to the message box, find **Gideon**, and pick **Adapt this vault to Gideon**. Then send the message. Claude:
+In a new chat, open the **+** menu next to the message box, go to **Connectors → Gideon**, and pick **Adapt this vault to Gideon**. Then send the message. If you don't see it there, type this instead:
+
+> Use Gideon to adapt my vault: suggest rules from how my notes are organized, save them once I agree, then show me each fix before making it.
+
+Claude:
 
 1. Looks at how your notes are organized today and describes the rules it sees.
 2. Asks you to confirm or change them. Answer in plain words: "Yes, but meeting notes don't need tags."
@@ -58,7 +64,7 @@ Things you can ask:
 | You want to | Ask |
 |---|---|
 | Find something | "Find my notes about the kitchen renovation." |
-| Save something from the chat | "File this into my notes." (or pick **File this into my notes** from the **+** menu) |
+| Save something from the chat | "File this into my notes." (or pick **File this into my notes** under **+ → Connectors → Gideon**) |
 | Add to a note | "Add today's decisions to my note on the budget." |
 | Check your vault | "Which notes break my vault's rules?" |
 | Rename a note | "Rename the note 'misc ideas' to 'garden ideas'." Links to it are updated. |
@@ -77,10 +83,10 @@ Every change Claude makes is listed in `.gideon/log.md` in your vault, with the 
 
 | Problem | What to do |
 |---|---|
-| Claude says it has no Gideon tools | Check **Settings → Extensions**: Gideon must be switched on. Then start a new chat. |
+| Claude says it has no Gideon tools | In the list of extensions (step 2), Gideon must be switched on. Then restart Claude Desktop and start a new chat. |
 | "The vault has no schema" | Run step 4 first, or ask "Use Gideon to suggest rules for my vault." |
 | Claude cannot find a note you know exists | Notes must end in `.md` and sit inside the folder you chose, outside hidden folders. |
-| You want to use a different notes folder | In **Settings → Extensions → Gideon**, change the vault folder. |
+| You want to use a different notes folder | In the list of extensions, open Gideon's settings and change the vault folder. |
 | Updating Gideon | Download the new `.mcpb` from the latest release and install it the same way. |
 
 Still stuck? [Open an issue](https://github.com/Shnrqpdr/gideon/issues/new) and describe what you see. Leave out the content of your notes.

@@ -2,6 +2,8 @@
 
 [English](../guide.md)
 
+Os nomes de menu abaixo estão como aparecem no app em inglês; com o app em português, procure os equivalentes.
+
 Este guia vai do zero até você fazer perguntas ao Claude sobre as suas notas, sem digitar nenhum comando. Leva uns dez minutos.
 
 Você precisa de:
@@ -22,9 +24,11 @@ Baixe o Claude Desktop em [claude.ai/download](https://claude.ai/download), inst
 4. Clique em **Install** (Instalar).
 5. Quando ele pedir a **Vault folder** (pasta do cofre), escolha a sua pasta de notas.
 
-Na primeira vez, o Claude Desktop baixa o que o Gideon precisa, o que pode levar um minuto. Depois disso, o Gideon aparece nas configurações do Claude Desktop, em **Extensions** (Extensões), ativado.
+Na primeira vez, o Claude Desktop baixa o que o Gideon precisa, o que pode levar um minuto. Depois disso, o Gideon aparece ativado na lista de extensões do Claude Desktop. Para ver essa lista, abra **Settings → Desktop app** e clique em **Manage** ao lado de **Extensions** (Extensões). Em versões mais antigas, fica em **Settings → Extensions**.
 
-> Se os dois cliques não fizerem nada, abra o Claude Desktop, vá em **Settings → Extensions** (Configurações → Extensões) e arraste o arquivo `.mcpb` para essa janela.
+> Se os dois cliques não fizerem nada, abra essa lista de extensões e arraste o arquivo `.mcpb` para ela.
+>
+> Não acha **Extensions** em lugar nenhum das configurações? Numa conta do trabalho ou da escola, a organização pode ter desligado as extensões; fale com quem administra a sua conta do Claude.
 
 ## 3. Faça a primeira pergunta
 
@@ -44,7 +48,11 @@ O Claude busca nas suas notas, lê as que combinam e diz quais usou, para você 
 
 O Gideon mantém as notas organizadas: ideias numa pasta, atas de reunião com a data no nome, toda nota com tags. Ele guarda essas regras num arquivo dentro do cofre, `.gideon/schema.yaml`, que você nunca precisa editar à mão.
 
-Numa conversa nova, abra o menu **+** ao lado da caixa de mensagem, encontre **Gideon** e escolha **Adapt this vault to Gideon** (Adaptar este cofre ao Gideon). Depois envie a mensagem. O Claude então:
+Numa conversa nova, abra o menu **+** ao lado da caixa de mensagem, vá em **Connectors → Gideon** (Conectores → Gideon) e escolha **Adapt this vault to Gideon** (Adaptar este cofre ao Gideon). Depois envie a mensagem. Se não encontrar essa opção, escreva:
+
+> Use o Gideon para adaptar o meu cofre: sugira regras a partir de como as notas estão organizadas, salve quando eu concordar e me mostre cada correção antes de fazê-la.
+
+O Claude então:
 
 1. Olha como as suas notas estão organizadas hoje e descreve as regras que percebe.
 2. Pede que você confirme ou mude essas regras. Responda com palavras simples: "Sim, mas atas de reunião não precisam de tags."
@@ -58,7 +66,7 @@ Coisas que você pode pedir:
 | Você quer | Peça |
 |---|---|
 | Encontrar algo | "Encontre minhas notas sobre a reforma da cozinha." |
-| Guardar algo da conversa | "Guarde isso nas minhas notas." (ou escolha **File this into my notes** no menu **+**) |
+| Guardar algo da conversa | "Guarde isso nas minhas notas." (ou escolha **File this into my notes** em **+ → Connectors → Gideon**) |
 | Acrescentar a uma nota | "Acrescente as decisões de hoje à minha nota sobre o orçamento." |
 | Verificar o cofre | "Quais notas não seguem as regras do meu cofre?" |
 | Renomear uma nota | "Renomeie a nota 'ideias soltas' para 'ideias do jardim'." Os links para ela são atualizados. |
@@ -77,10 +85,10 @@ Toda mudança que o Claude faz fica registrada em `.gideon/log.md`, dentro do co
 
 | Problema | O que fazer |
 |---|---|
-| O Claude diz que não tem ferramentas do Gideon | Veja em **Settings → Extensions** se o Gideon está ativado. Depois abra uma conversa nova. |
+| O Claude diz que não tem ferramentas do Gideon | Na lista de extensões (passo 2), veja se o Gideon está ativado. Depois reinicie o Claude Desktop e abra uma conversa nova. |
 | "The vault has no schema" (o cofre não tem regras) | Faça o passo 4 antes, ou peça "Use o Gideon para sugerir regras para o meu cofre." |
 | O Claude não acha uma nota que existe | A nota precisa terminar em `.md` e estar dentro da pasta escolhida, fora de pastas ocultas. |
-| Você quer usar outra pasta de notas | Em **Settings → Extensions → Gideon**, troque a pasta do cofre. |
+| Você quer usar outra pasta de notas | Na lista de extensões, abra as configurações do Gideon e troque a pasta do cofre. |
 | Atualizar o Gideon | Baixe o novo `.mcpb` da versão mais recente e instale do mesmo jeito. |
 
 Ainda com dúvida? [Abra uma issue](https://github.com/Shnrqpdr/gideon/issues/new) contando o que aparece na tela, em português mesmo. Não inclua o conteúdo das suas notas.
