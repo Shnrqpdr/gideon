@@ -15,7 +15,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
+<p align="center">English · <a href="README.pt-BR.md">Português</a></p>
+
 Gideon is an [MCP](https://modelcontextprotocol.io) server that runs on your computer and looks after a folder of markdown notes: an Obsidian vault, a docs folder, a second brain. Your AI client (Claude, ChatGPT, Cursor, Copilot) does the thinking. Gideon gives it fast search, complete reads, and a checker that knows your vault's rules.
+
+**Not a developer?** Follow the [no-terminal guide](docs/guide.md): install through Claude Desktop with a double-click and start asking.
 
 ## Why
 

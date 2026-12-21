@@ -2,6 +2,7 @@
 
 | I want to... | Read |
 |---|---|
+| Start without a terminal, through Claude Desktop | [Getting started](guide.md) · [Primeiros passos](pt-br/guia.md) |
 | Run Gideon from source | [README](../README.md#develop) |
 | Describe my vault's conventions in a schema | [The vault schema](schema.md) |
 | Find notes that break the schema | [Checking a vault](lint.md) |
