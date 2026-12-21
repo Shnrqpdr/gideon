@@ -10,6 +10,7 @@ uv run gideon --version                        # run the CLI from source
 uv run ruff check && uv run ruff format --check
 uv run pytest
 uv run python benchmarks/bench.py 10000 50000  # time sync, search, and lint on synthetic vaults
+uv run python evals/run.py --runs 2            # score agents on realistic tasks; needs `claude`
 ```
 
 ## Layout
@@ -27,6 +28,8 @@ uv run python benchmarks/bench.py 10000 50000  # time sync, search, and lint on 
 | `src/gideon/auth.py` | Static token and OAuth 2.1 sign-in for `gideon serve --http`; tokens stored hashed. |
 | `src/gideon/index.py` | SQLite FTS5 index in the OS cache folder: search, listing, backlinks. |
 | `src/gideon/server.py` | MCP server and its tools. |
+| `evals/run.py` | Agent eval: realistic tasks on a synthetic vault, run through `claude -p`, scored on results, tool calls, and tokens. Results per release in `evals/results/`. |
+| `benchmarks/bench.py` | Times sync, search, and lint on synthetic vaults of any size. |
 | `src/gideon/cli.py` | `gideon` command: `init`, `schema infer`, `lint`, `fix`, `rename`, `setup`, `serve`. |
 
 ## Workflow
@@ -37,7 +40,7 @@ uv run python benchmarks/bench.py 10000 50000  # time sync, search, and lint on 
 
 ## Release
 
-1. Bump `version` in `pyproject.toml` and `mcpb/manifest.json` (and run `uv lock`) in a pull request, and merge it.
+1. Bump `version` in `pyproject.toml` and `mcpb/manifest.json` (and run `uv lock`), run `uv run python evals/run.py --runs 2` and commit its `evals/results/<version>-<model>.json`, in a pull request, and merge it.
 2. Tag `main` and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `.github/workflows/release.yml` runs the checks on Windows, macOS, and Linux, refuses a tag that differs from the package version, builds the wheel and sdist, publishes them to PyPI as `gideon-kb` through trusted publishing (the `pypi` environment), and publishes a GitHub release with notes generated from the merged pull requests.
 
