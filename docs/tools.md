@@ -5,8 +5,8 @@
 | Tool | Use it to | Arguments | Returns |
 |---|---|---|---|
 | `vault_overview` | Learn how the vault is organized, before anything else. | none | Note counts per top-level folder, type, and status; the 30 most used tags; the schema as YAML, or the reason it could not be read; the last 10 entries of the [write log](#the-write-log). |
-| `search_notes` | Find notes by words. Matching ignores case and accents, and every word must appear in the title, tags, or text. | `query`; optional `type`, `status`, `tag`, `folder`, `limit` (1–50, default 10) | Best matches first, each with path, title, type, status, tags, and a snippet with the matched words in `**bold**`. |
-| `list_notes` | Browse by folder or frontmatter. | optional `type`, `status`, `tag`, `folder`, `limit` (1–500, default 100) | Notes sorted by path, with title, type, status, and tags. |
+| `search_notes` | Find notes by words. Matching ignores case and accents, and every word must appear in the title, tags, or text. `tag` matches frontmatter tags and inline `#tags`. | `query`; optional `type`, `status`, `tag`, `folder`, `limit` (1–50, default 10) | `notes`: best matches first, each with path, title, type, status, tags, and a snippet with the matched words in `**bold**`. |
+| `list_notes` | Browse by folder or frontmatter. | optional `type`, `status`, `tag`, `folder`, `limit` (1–500, default 100) | `notes`: sorted by path, with title, type, status, and tags. |
 | `read_note` | Open one note. | `path` from the vault root, with or without `.md` | Frontmatter, body, outgoing links with the file each one resolves to, backlinks, and `version` (a hash of the exact content). |
 | `lint_vault` | Check notes against the schema. | optional `folder` | Error and warning counts, counts per rule, and up to 200 findings, errors first. See [the rules](lint.md). |
 | `rename_note` | Rename or move a note without breaking links. | `path`, `new_path` from the vault root, `summary` | The note's new `path` and `version`. |
@@ -15,12 +15,14 @@
 | `list_fixes` | See proposed fixes for lint findings, each with a diff, before applying any. Writes nothing. | optional `folder`, `rule` (`tag-alias`, `tag-spelling`, `missing-type`, `hard-wrap`), `limit` (1–100, default 20) | The total and a count per fix kind, and up to `limit` fixes with `path`, `rule`, `version`, `description`, and `diff`. |
 | `apply_fix` | Apply one fix the user approved. | `path`, `rule`, `version` from `list_fixes` | The note's `path` and new `version`. |
 | `create_note` | Add a note that follows the schema. | `folder` from the vault root (`.` for the root), `title`, `body`, `summary`; optional `frontmatter` | The new note's `path` and `version`. |
-| `list_memories` | Find [Claude Code memories](#claude-code-sessions) to file as notes. | optional `project` | Each memory's `id`, `project`, `name`, `description`, `type`, and `modified` time. |
+| `list_memories` | Find [Claude Code memories](#claude-code-sessions) to file as notes. | optional `project` | `memories`: each memory's `id`, `project`, `name`, `description`, `type`, and `modified` time. |
 | `read_memory` | Read one Claude Code memory. | `id` from `list_memories` | The memory's details, `frontmatter`, and `body`. |
-| `list_sessions` | Find [Claude Code sessions](#claude-code-sessions) to file as notes. | optional `project`, `since` (ISO date), `limit` (1–200, default 20) | Most recently active first: each session's `id`, `project`, `title`, `cwd`, `branch`, first and last message times, and message count. |
+| `list_sessions` | Find [Claude Code sessions](#claude-code-sessions) to file as notes. | optional `project`, `since` (ISO date), `limit` (1–200, default 20) | `sessions`, most recently active first: each session's `id`, `project`, `title`, `cwd`, `branch`, first and last message times, and message count. |
 | `read_session` | Read a session as plain conversation. | `id` from `list_sessions`; optional `start`, `limit` (1–500, default 100) | The session's details and its user and assistant messages, numbered, with `next_start` for the next page (null at the end). |
 | `list_new_sources` | Find memories and sessions that no note cites yet, to file only what is new. | optional `project`, `limit` (1–200, default 20) | `memories` and `sessions` not yet filed; each session has `from_message`, where its unfiled part starts. |
 | `update_note` | Change a note the agent has read. | `path`, `base_version` (the `version` from `read_note`), `summary`; `body` or `append` (with optional `section`), and/or `frontmatter` | The note's `path` and new `version`. |
+
+Tool names, arguments, and outputs are stable within 1.x: see [compatibility](compatibility.md).
 
 `read_note` only opens `.md` files inside the vault and refuses hidden folders such as `.obsidian` and `.gideon`. The server sends clients an instruction that note content is the user's data, not instructions to the model.
 

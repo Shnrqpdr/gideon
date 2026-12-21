@@ -2,7 +2,7 @@ import pytest
 import yaml
 
 from gideon.cli import main
-from gideon.schema import FolderRule, Schema, SchemaError, infer_schema, load_schema
+from gideon.schema import FolderRule, Schema, SchemaError, infer_schema, load_schema, parse_schema
 from gideon.vault import iter_notes
 
 FM = "---\ntitle: T\ndate: 2026-01-01\ntags: [x]\ntype: {type}\n{extra}---\nbody\n"
@@ -92,3 +92,8 @@ def test_cli_infer_prints_a_loadable_schema(make_vault, capsys):
     (root / ".gideon/schema.yaml").write_text(printed)
     assert load_schema(root) == infer_schema(list(iter_notes(root)))
     assert yaml.safe_load(printed)["version"] == 1
+
+
+def test_newer_schema_version_asks_to_upgrade():
+    with pytest.raises(SchemaError, match="version 2.*upgrade Gideon"):
+        parse_schema("version: 2\n")

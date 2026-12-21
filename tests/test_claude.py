@@ -71,7 +71,7 @@ async def test_memory_tools_read_only_listed_files(home, make_vault, tmp_path, m
     monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(server, "SYNC_INTERVAL_SECONDS", 0)
     async with Client(create_server(make_vault({}), claude_homes=[home])) as client:
-        listed = (await client.call_tool("list_memories", {})).structured_content["result"]
+        listed = (await client.call_tool("list_memories", {})).structured_content["memories"]
         assert len(listed) == 3
         read = (
             await client.call_tool("read_memory", {"id": "claude-memory:-home-ana-alpha/deploy.md"})
@@ -189,7 +189,7 @@ async def test_read_session_pages_messages(sessions_home, make_vault, tmp_path, 
     monkeypatch.setenv("GIDEON_CACHE_DIR", str(tmp_path / "cache"))
     async with Client(create_server(make_vault({}), claude_homes=[sessions_home])) as client:
         listed = await client.call_tool("list_sessions", {"since": "2026-01-15"})
-        assert [s["title"] for s in listed.structured_content["result"]] == ["Mine"]
+        assert [s["title"] for s in listed.structured_content["sessions"]] == ["Mine"]
         page = await client.call_tool("read_session", {"id": "claude-session:s1", "limit": 2})
         content = page.structured_content
         assert [m["index"] for m in content["messages"]] == [0, 1]
