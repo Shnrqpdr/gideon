@@ -142,3 +142,20 @@ def test_cli_without_schema_explains_next_step(make_vault, capsys):
     """A first run without a schema must tell the user how to create one."""
     assert main(["lint", "--vault", str(make_vault({"a.md": ""}))]) == 2
     assert "gideon schema infer" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "alike"),
+    [
+        ("kubernetes", "kubernets", True),
+        ("governance", "govrenance", True),
+        ("research", "reseerch", True),
+        ("infra", "intra", False),
+        ("meeting", "reading", False),
+    ],
+)
+def test_similar_tags_catch_one_edit_typos(make_vault, a, b, alike):
+    note = "---\ntitle: T\ntags: [{tag}]\ntype: idea\nstatus: seed\n---\n"
+    vault = make_vault({"ideas/a.md": note.format(tag=a), "ideas/b.md": note.format(tag=b)})
+    findings = [f for f in lint_vault(vault, SCHEMA) if f.rule == "similar-tags"]
+    assert bool(findings) is alike

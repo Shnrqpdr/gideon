@@ -9,6 +9,7 @@ uv sync                                        # install runtime and dev depende
 uv run gideon --version                        # run the CLI from source
 uv run ruff check && uv run ruff format --check
 uv run pytest
+uv run python benchmarks/bench.py 10000 50000  # time sync, search, and lint on synthetic vaults
 ```
 
 ## Layout

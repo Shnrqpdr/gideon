@@ -3,7 +3,7 @@
 import posixpath
 import re
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -161,10 +161,18 @@ def _check_links_and_orphans(
 
 def _check_similar_tags(notes: list[Note], schema: Schema) -> Iterator[Finding]:
     counts = Counter(tag for n in notes if not schema.is_raw(n.path) for tag in n.tags)
-    # hewg-simplicity: compares every pair of tags, revisit when a vault has thousands of tags
-    for a, b in combinations(sorted(counts), 2):
-        if a in schema.tag_aliases or b in schema.tag_aliases:
-            continue
+    # Compare only tags that share a spelling once one character is dropped, instead of every
+    # pair: at the similarity threshold, tags shorter than ~14 characters differ by one edit.
+    buckets: dict[str, list[str]] = defaultdict(list)
+    for tag in sorted(t for t in counts if t not in schema.tag_aliases):
+        folded = fold_tag(tag)
+        keys = {folded}
+        if len(folded) >= _SIMILAR_TAG_MIN_LENGTH:
+            keys.update(folded[:i] + folded[i + 1 :] for i in range(len(folded)))
+        for key in keys:
+            buckets[key].append(tag)
+    pairs = {pair for bucket in buckets.values() for pair in combinations(bucket, 2)}
+    for a, b in sorted(pairs):
         if _tags_look_alike(a, b):
             rare, common = sorted((a, b), key=lambda t: (counts[t], t))
             yield _finding(

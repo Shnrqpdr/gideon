@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -30,8 +31,12 @@ class _StringDateLoader(yaml.SafeLoader):
         return super().compose_node(parent, index)
 
 
+class _FastStringDateLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    """libyaml's safe loader, ten times faster; used only on text that cannot hold an alias."""
+
+
 # Dates stay strings so they round-trip unchanged and serialize to JSON.
-_StringDateLoader.yaml_implicit_resolvers = {
+_StringDateLoader.yaml_implicit_resolvers = _FastStringDateLoader.yaml_implicit_resolvers = {
     key: [(tag, regexp) for tag, regexp in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
@@ -66,12 +71,12 @@ class Note:
         heading = _H1.search(_strip_code(self.body))
         return heading.group(1) if heading else posixpath.splitext(posixpath.basename(self.path))[0]
 
-    @property
+    @cached_property
     def tags(self) -> list[str]:
         """Return the frontmatter tags, then the inline `#tags` of the body, without repeats."""
         return list(dict.fromkeys(self.frontmatter_tags + self.inline_tags))
 
-    @property
+    @cached_property
     def inline_tags(self) -> list[str]:
         """Return the `#tags` written in the body, outside code and links, without the `#`."""
         masked = _WIKILINK.sub(_blank, _MD_LINK.sub(_blank, _strip_code(self.body)))
@@ -79,7 +84,7 @@ class Note:
         # Obsidian needs a non-digit in a tag: `#2026` is not one.
         return list(dict.fromkeys(t for t in found if re.search(r"[^\W\d]", t)))
 
-    @property
+    @cached_property
     def frontmatter_tags(self) -> list[str]:
         """Return the frontmatter tags, without a leading `#`."""
         raw = (self.frontmatter or {}).get("tags") or []
@@ -239,8 +244,10 @@ def _split_frontmatter(text: str) -> tuple[dict | None, str | None, str]:
         return None, "frontmatter has no closing '---' line", text
     raw, body = text[4:end], text[end + 5 :]
     try:
-        # _StringDateLoader subclasses SafeLoader, so tags like !!python/object are rejected.
-        data = yaml.load(raw, Loader=_StringDateLoader)
+        # Both loaders are safe ones, so tags like !!python/object are rejected. An alias
+        # needs a `*`, so text without one can skip the slower alias check.
+        loader = _StringDateLoader if "*" in raw else _FastStringDateLoader
+        data = yaml.load(raw, Loader=loader)
     except (yaml.YAMLError, RecursionError) as exc:
         return None, f"invalid YAML: {exc}".splitlines()[0], body
     if data is None:
