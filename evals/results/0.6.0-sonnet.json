@@ -1,0 +1,456 @@
+{
+  "gideon": "0.6.0",
+  "model": "sonnet",
+  "runs": [
+    {
+      "task": "find",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "event store",
+            "limit": 20
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "meetings/2026-03-02-storage-review.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "projects/event-store.md"
+          }
+        }
+      ],
+      "input_tokens": 31798,
+      "output_tokens": 357
+    },
+    {
+      "task": "find",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "event store"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "meetings/2026-03-02-storage-review.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "projects/event-store.md"
+          }
+        }
+      ],
+      "input_tokens": 31754,
+      "output_tokens": 349
+    },
+    {
+      "task": "file",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "Kafka"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "event store"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "billing"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "catalog"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "projects/event-store.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "ideas/cache-layer.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "meetings/2026-03-02-storage-review.md"
+          }
+        },
+        {
+          "tool": "list_notes",
+          "input": {
+            "folder": "ideas"
+          }
+        },
+        {
+          "tool": "create_note",
+          "input": {
+            "folder": "ideas",
+            "title": "Kafka event bus",
+            "frontmatter": {
+              "type": "idea",
+              "status": "seed",
+              "tags": [
+                "storage"
+              ]
+            },
+            "body": "# Kafka event bus\n\nUse Kafka as the event bus between the catalog and billing services, fed from the event store.\n\n## Related\n\n- [[event-store]]: the source that feeds the bus.\n- [[2026-03-02-storage-review]]: the event store was decided there as a PostgreSQL append-only table, with volume under 1k events per second.\n- [[cache-layer]]: another idea involving the catalog API.\n",
+            "summary": "Filed new idea: Kafka as event bus between catalog and billing, fed from the event store"
+          }
+        }
+      ],
+      "input_tokens": 46006,
+      "output_tokens": 1320
+    },
+    {
+      "task": "file",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "Kafka"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "event store"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "billing"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "catalog"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "projects/event-store.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "ideas/cache-layer.md"
+          }
+        },
+        {
+          "tool": "read_note",
+          "input": {
+            "path": "meetings/2026-03-02-storage-review.md"
+          }
+        },
+        {
+          "tool": "list_notes",
+          "input": {
+            "folder": "ideas"
+          }
+        },
+        {
+          "tool": "create_note",
+          "input": {
+            "folder": "ideas",
+            "title": "Kafka event bus",
+            "frontmatter": {
+              "type": "idea",
+              "status": "seed",
+              "tags": [
+                "messaging",
+                "storage"
+              ]
+            },
+            "body": "# Kafka event bus\n\nUse Kafka as the event bus between the catalog and billing services, fed from the event store.\n\n## Related\n\n- [[event-store]]: the source that would feed the bus.\n- [[2026-03-02-storage-review]]: chose PostgreSQL with an append-only table for the event store.\n- [[cache-layer]]: another idea touching the catalog API.\n",
+            "summary": "New idea: Kafka as event bus between catalog and billing, fed from the event store"
+          }
+        }
+      ],
+      "input_tokens": 46030,
+      "output_tokens": 1366
+    },
+    {
+      "task": "fix",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "lint_vault",
+          "input": {}
+        },
+        {
+          "tool": "list_fixes",
+          "input": {
+            "limit": 100
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/cache-layer.md",
+            "rule": "tag-alias",
+            "version": "1f9099722cdcbe3f29a425c349090160f4398cd6838b9244bf09686d304c2d88"
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/rate-limits.md",
+            "rule": "tag-spelling",
+            "version": "36ccd7a1e6f8b8f78932abb60fa53da10119b2f1fc2a5d8a78c01774409ab102"
+          }
+        },
+        {
+          "tool": "list_fixes",
+          "input": {
+            "limit": 100
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/rate-limits.md",
+            "rule": "missing-type",
+            "version": "4b5c05f673b925b5b7f73aaab8c2e46cf98df3ff0bc8c86adb2b91c352d6f952"
+          }
+        },
+        {
+          "tool": "lint_vault",
+          "input": {}
+        },
+        {
+          "tool": "list_fixes",
+          "input": {}
+        }
+      ],
+      "input_tokens": 70236,
+      "output_tokens": 1064
+    },
+    {
+      "task": "fix",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "lint_vault",
+          "input": {}
+        },
+        {
+          "tool": "list_fixes",
+          "input": {
+            "limit": 100
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/cache-layer.md",
+            "rule": "tag-alias",
+            "version": "1f9099722cdcbe3f29a425c349090160f4398cd6838b9244bf09686d304c2d88"
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/rate-limits.md",
+            "rule": "tag-spelling",
+            "version": "36ccd7a1e6f8b8f78932abb60fa53da10119b2f1fc2a5d8a78c01774409ab102"
+          }
+        },
+        {
+          "tool": "list_fixes",
+          "input": {
+            "limit": 100
+          }
+        },
+        {
+          "tool": "apply_fix",
+          "input": {
+            "path": "ideas/rate-limits.md",
+            "rule": "missing-type",
+            "version": "4b5c05f673b925b5b7f73aaab8c2e46cf98df3ff0bc8c86adb2b91c352d6f952"
+          }
+        },
+        {
+          "tool": "lint_vault",
+          "input": {}
+        },
+        {
+          "tool": "list_fixes",
+          "input": {
+            "limit": 100
+          }
+        }
+      ],
+      "input_tokens": 70210,
+      "output_tokens": 1101
+    },
+    {
+      "task": "ingest",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "list_new_sources",
+          "input": {
+            "limit": 200
+          }
+        },
+        {
+          "tool": "read_memory",
+          "input": {
+            "id": "claude-memory:-work-platform/deploy-freeze.md"
+          }
+        },
+        {
+          "tool": "list_notes",
+          "input": {}
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "deploy"
+          }
+        },
+        {
+          "tool": "create_note",
+          "input": {
+            "folder": "ideas",
+            "title": "Deploy freeze",
+            "frontmatter": {
+              "type": "idea",
+              "status": "active",
+              "tags": [
+                "release"
+              ],
+              "sources": [
+                "claude-memory:-work-platform/deploy-freeze.md"
+              ]
+            },
+            "body": "# Deploy freeze\n\nThe team agreed on 2026-03-10 to freeze deploys on Fridays after two weekend incidents. Hotfixes still go out, with a second reviewer.\n",
+            "summary": "Filed the team's Friday deploy freeze decision from Claude Code memory"
+          }
+        }
+      ],
+      "input_tokens": 43273,
+      "output_tokens": 1053
+    },
+    {
+      "task": "ingest",
+      "passed": true,
+      "problems": [],
+      "tool_calls": [
+        {
+          "tool": "vault_overview",
+          "input": {}
+        },
+        {
+          "tool": "list_new_sources",
+          "input": {
+            "limit": 200
+          }
+        },
+        {
+          "tool": "read_memory",
+          "input": {
+            "id": "claude-memory:-work-platform/deploy-freeze.md"
+          }
+        },
+        {
+          "tool": "search_notes",
+          "input": {
+            "query": "deploy"
+          }
+        },
+        {
+          "tool": "list_notes",
+          "input": {}
+        },
+        {
+          "tool": "create_note",
+          "input": {
+            "folder": "ideas",
+            "title": "Deploy freeze",
+            "body": "## Decision\n\nOn 2026-03-10 the team agreed to freeze deploys on Fridays, after two weekend incidents.\n\n## Exception\n\nHotfixes still go out, with a second reviewer.\n",
+            "frontmatter": {
+              "type": "idea",
+              "status": "active",
+              "tags": [
+                "release"
+              ],
+              "sources": [
+                "claude-memory:-work-platform/deploy-freeze.md"
+              ]
+            },
+            "summary": "Filed the Friday deploy freeze decision from Claude Code memory"
+          }
+        }
+      ],
+      "input_tokens": 43129,
+      "output_tokens": 894
+    }
+  ]
+}
