@@ -178,7 +178,7 @@ Details are in [MCP tools](docs/tools.md). Notes you edit while the server runs 
 
 ## Roadmap
 
-The road to 1.0 is tracked in the [v1.0.0 release milestone](https://github.com/Shnrqpdr/gideon/milestone/1). Each issue names the release it targets:
+Gideon reached 1.0 through these releases, tracked in the [v1.0.0 release milestone](https://github.com/Shnrqpdr/gideon/milestone/1). From 1.0, upgrades within 1.x keep your schema and your agents working: see [compatibility](docs/compatibility.md).
 
 | Release | Focus |
 |---|---|
