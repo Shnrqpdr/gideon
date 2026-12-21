@@ -92,7 +92,7 @@ async def test_refused_create_explains_the_fix(client):
 async def test_search_then_read_with_backlinks(client):
     """The core agent loop: find a note, open it, follow who links to it."""
     hits = (await client.call_tool("search_notes", {"query": "kafka"})).structured_content
-    assert [h["path"] for h in hits["result"]] == ["ideas/queue.md"]
+    assert [h["path"] for h in hits["notes"]] == ["ideas/queue.md"]
     note = (await client.call_tool("read_note", {"path": "ideas/queue"})).structured_content
     assert note["title"] == "Queue"
     assert note["frontmatter"]["status"] == "seed"
@@ -139,7 +139,7 @@ async def test_new_notes_are_found_without_restart(client, vault):
     """Users keep writing in Obsidian while the server runs."""
     (vault / "ideas/fresh-note.md").write_text(NOTE.format(title="Fresh", body="zeppelin"))
     hits = (await client.call_tool("search_notes", {"query": "zeppelin"})).structured_content
-    assert [h["path"] for h in hits["result"]] == ["ideas/fresh-note.md"]
+    assert [h["path"] for h in hits["notes"]] == ["ideas/fresh-note.md"]
 
 
 async def test_overview_and_lint(client):
@@ -172,7 +172,7 @@ async def test_serve_over_stdio(vault, tmp_path):
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         await session.initialize()
         result = await session.call_tool("search_notes", {"query": "redis"})
-    assert [h["path"] for h in result.structured_content["result"]] == ["ideas/cache-layer.md"]
+    assert [h["path"] for h in result.structured_content["notes"]] == ["ideas/cache-layer.md"]
 
 
 async def test_update_after_a_user_edit_reports_a_conflict(client, vault):

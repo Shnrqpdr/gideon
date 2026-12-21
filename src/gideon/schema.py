@@ -13,6 +13,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from gideon.vault import Note, in_folders
 
 SCHEMA_PATH = ".gideon/schema.yaml"
+# Gideon 1.x reads format version 1. A later format gets a new number, and Gideon then
+# keeps reading every older version, converting it in memory.
+SCHEMA_VERSION = 1
 NAME_PATTERNS = {
     "slug": re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$"),
     "date": re.compile(r"^\d{4}-\d{2}-\d{2}(-[a-z0-9]+(-[a-z0-9]+)*)?$"),
@@ -120,7 +123,14 @@ def parse_schema(text: str) -> Schema:
         SchemaError: The text is not valid YAML or breaks the schema format.
     """
     try:
-        return Schema.model_validate(yaml.safe_load(text) or {})
+        data = yaml.safe_load(text) or {}
+        version = data.get("version", 1) if isinstance(data, dict) else 1
+        if isinstance(version, int) and version > SCHEMA_VERSION:
+            raise SchemaError(
+                f"{SCHEMA_PATH} has format version {version}, but this Gideon reads only "
+                f"version {SCHEMA_VERSION}; upgrade Gideon"
+            )
+        return Schema.model_validate(data)
     except yaml.YAMLError as exc:
         raise SchemaError(f"{SCHEMA_PATH} is not valid YAML: {exc}") from exc
     except ValidationError as exc:

@@ -71,4 +71,6 @@ In `raw` and `ignore`, a plain name such as `sources` matches a folder with that
 
 A note's tags are its frontmatter `tags` plus the `#tags` written in its body, as in Obsidian: `#tag` or `#nested/tag` after a space or at the start of a line, with at least one non-digit. Tags inside code, links, and URLs are not read. Search filters, lint, and the overview use both kinds.
 
+`version` is the format of the file. Gideon 1.x reads version 1; see [compatibility](compatibility.md) for what happens when the format changes.
+
 A misspelled key is an error, not something Gideon silently ignores: `stauts: [seed]` under a folder is reported as `folders.ideas.stauts: Extra inputs are not permitted`.

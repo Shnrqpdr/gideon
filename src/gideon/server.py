@@ -156,6 +156,18 @@ class Overview(TypedDict):
     recent_writes: list[str]
 
 
+class SearchResults(TypedDict):
+    """Notes that match a search, best first."""
+
+    notes: list[SearchHit]
+
+
+class NoteList(TypedDict):
+    """Notes sorted by path."""
+
+    notes: list[NoteSummary]
+
+
 class Link(TypedDict):
     """An outgoing link and the file it resolves to, if any."""
 
@@ -272,6 +284,18 @@ class NewSessionOut(SessionOut):
     """A session with messages no note cites yet."""
 
     from_message: int
+
+
+class MemoryList(TypedDict):
+    """Claude Code memory files."""
+
+    memories: list[MemoryOut]
+
+
+class SessionList(TypedDict):
+    """Claude Code sessions, most recently active first."""
+
+    sessions: list[SessionOut]
 
 
 class NewSources(TypedDict):
@@ -410,14 +434,17 @@ def create_server(
         tag: str | None = None,
         folder: str | None = None,
         limit: int = 10,
-    ) -> list[SearchHit]:
+    ) -> SearchResults:
         """Find notes containing every word of the query, best matches first.
 
-        Matching ignores case and accents. Narrow results with `type`, `status`, `tag`
-        (frontmatter values) or `folder` (path from the vault root). `limit` is 1 to 50.
+        Matching ignores case and accents. Narrow results with `type` and `status`
+        (frontmatter values), `tag` (frontmatter or inline #tag), or `folder` (path from
+        the vault root). `limit` is 1 to 50.
         """
-        return vault.fresh().search(
-            query, type=type, status=status, tag=tag, folder=folder, limit=_clamp(limit, 50)
+        return SearchResults(
+            notes=vault.fresh().search(
+                query, type=type, status=status, tag=tag, folder=folder, limit=_clamp(limit, 50)
+            )
         )
 
     @mcp.tool(annotations=_READ_ONLY)
@@ -427,13 +454,15 @@ def create_server(
         tag: str | None = None,
         folder: str | None = None,
         limit: int = 100,
-    ) -> list[NoteSummary]:
+    ) -> NoteList:
         """List notes sorted by path, filtered by frontmatter `type`, `status`, `tag`, or `folder`.
 
-        `limit` is 1 to 500.
+        `tag` also matches inline #tags. `limit` is 1 to 500.
         """
-        return vault.fresh().list_notes(
-            type=type, status=status, tag=tag, folder=folder, limit=_clamp(limit, 500)
+        return NoteList(
+            notes=vault.fresh().list_notes(
+                type=type, status=status, tag=tag, folder=folder, limit=_clamp(limit, 500)
+            )
         )
 
     @mcp.tool(annotations=_READ_ONLY)
@@ -628,14 +657,14 @@ def create_server(
         return Written(path=written.path, version=written.version)
 
     @mcp.tool(name="list_memories", annotations=_READ_ONLY)
-    def list_memories_tool(project: str | None = None) -> list[MemoryOut]:
+    def list_memories_tool(project: str | None = None) -> MemoryList:
         """List Claude Code memory files: distilled facts worth filing as notes.
 
         Each has an `id` to pass to read_memory and cite as a source, the `project` folder
         it belongs to, its `name`, `description`, `type`, and when it was `modified`.
         Narrow to one `project`.
         """
-        return [_memory_out(m) for m in list_memories(homes, project)]
+        return MemoryList(memories=[_memory_out(m) for m in list_memories(homes, project)])
 
     @mcp.tool(annotations=_READ_ONLY)
     def read_memory(id: str) -> MemoryContent:
@@ -649,7 +678,7 @@ def create_server(
     @mcp.tool(name="list_sessions", annotations=_READ_ONLY)
     def list_sessions_tool(
         project: str | None = None, since: str | None = None, limit: int = 20
-    ) -> list[SessionOut]:
+    ) -> SessionList:
         """List Claude Code sessions, most recently active first.
 
         Each has an `id` to pass to read_session and cite as a source, its `project`
@@ -660,7 +689,7 @@ def create_server(
         sessions = [
             s for s in list_sessions(homes, project) if not since or (s.ended or "") >= since
         ]
-        return [_session_out(s) for s in sessions[: _clamp(limit, 200)]]
+        return SessionList(sessions=[_session_out(s) for s in sessions[: _clamp(limit, 200)]])
 
     @mcp.tool(annotations=_READ_ONLY)
     def read_session(id: str, start: int = 0, limit: int = 100) -> SessionContent:
