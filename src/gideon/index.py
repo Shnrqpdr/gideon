@@ -14,10 +14,11 @@ from gideon.vault import LinkResolver, list_files, parse_note
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 # Bump when what is stored per note changes, so old caches are rebuilt from the files.
-_INDEX_VERSION = 1
+_INDEX_VERSION = 2
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS notes (
-    path TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY,
+    path TEXT UNIQUE NOT NULL,
     mtime_ns INTEGER NOT NULL,
     size INTEGER NOT NULL,
     hash TEXT NOT NULL,
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS notes (
     tags TEXT NOT NULL,
     links TEXT NOT NULL
 );
+-- The rowid of notes_fts is notes.id: FTS5 finds rows by rowid, not by an UNINDEXED column.
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     path UNINDEXED, title, tags, body, tokenize = 'unicode61 remove_diacritics 2'
 );
@@ -122,7 +124,7 @@ class VaultIndex:
         Returns:
             How many notes were added or updated (`changed`) and removed (`removed`).
         """
-        # hewg-simplicity: stats every file on each sync, revisit when vaults reach ~50k files
+        # shortcut: stats every file on each sync, use OS file events if vaults outgrow it
         files = list_files(self.root, self.ignore)
         notes = {p for p in files if p.endswith(".md")}
         known = {
@@ -139,8 +141,7 @@ class VaultIndex:
                 changed += 1
             removed = known.keys() - notes
             for path in removed:
-                self._db.execute("DELETE FROM notes WHERE path = ?", (path,))
-                self._db.execute("DELETE FROM notes_fts WHERE path = ?", (path,))
+                self._delete(path)
             if changed or removed:
                 self._rebuild_links(files)
         return {"changed": changed, "removed": len(removed)}
@@ -179,7 +180,7 @@ class VaultIndex:
         rows = self._db.execute(
             "SELECT n.path, n.title, n.type, n.status, n.tags,"
             " snippet(notes_fts, 3, '**', '**', '…', 16)"
-            " FROM notes_fts JOIN notes n ON n.path = notes_fts.path"
+            " FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid"
             f" WHERE notes_fts MATCH ? {where} ORDER BY bm25(notes_fts, 0, 10, 5, 1) LIMIT ?",
             [match, *params, limit],
         )
@@ -248,8 +249,10 @@ class VaultIndex:
         fm = note.frontmatter or {}
         type_ = str(fm["type"]) if fm.get("type") else None
         status = str(fm["status"]) if fm.get("status") else None
-        self._db.execute(
-            "INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        self._delete(path)
+        cursor = self._db.execute(
+            "INSERT INTO notes (path, mtime_ns, size, hash, title, type, status, tags, links)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 path,
                 mtime_ns,
@@ -262,22 +265,31 @@ class VaultIndex:
                 json.dumps(note.links, ensure_ascii=False),
             ),
         )
-        self._db.execute("DELETE FROM notes_fts WHERE path = ?", (path,))
         self._db.execute(
-            "INSERT INTO notes_fts VALUES (?, ?, ?, ?)",
-            (path, note.title, " ".join(note.tags), note.body),
+            "INSERT INTO notes_fts (rowid, path, title, tags, body) VALUES (?, ?, ?, ?, ?)",
+            (cursor.lastrowid, path, note.title, " ".join(note.tags), note.body),
         )
+
+    def _delete(self, path: str) -> None:
+        row = self._db.execute("SELECT id FROM notes WHERE path = ?", (path,)).fetchone()
+        if row:
+            self._db.execute("DELETE FROM notes WHERE id = ?", row)
+            self._db.execute("DELETE FROM notes_fts WHERE rowid = ?", row)
 
     def _rebuild_links(self, files: list[str]) -> None:
         # Resolution depends on every file name in the vault, so one new file can change it.
         resolver = LinkResolver(files)
         self._db.execute("DELETE FROM links")
         rows = self._db.execute("SELECT path, links FROM notes").fetchall()
-        for source, links in rows:
-            for target in json.loads(links):
-                resolved = resolver.resolve(target, source)
-                if resolved:
-                    self._db.execute("INSERT INTO links VALUES (?, ?)", (source, resolved))
+        self._db.executemany(
+            "INSERT INTO links VALUES (?, ?)",
+            (
+                (source, resolved)
+                for source, links in rows
+                for target in json.loads(links)
+                if (resolved := resolver.resolve(target, source))
+            ),
+        )
 
 
 def _filters(
